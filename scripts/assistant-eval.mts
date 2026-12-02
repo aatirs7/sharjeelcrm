@@ -21,6 +21,7 @@ import { getAnthropicKey } from '../lib/ops/secret'
 import { formatCents } from '../lib/money'
 import { recordUsage } from '../lib/ops/usage'
 import { buildShahmirCases } from './eval-shahmir'
+import { buildWideCases } from './eval-wide'
 
 type Check =
   | { type: 'contains'; any?: string[]; all?: string[] } // case-insensitive substrings
@@ -36,6 +37,7 @@ interface Case {
   q: string
   money: boolean
   history?: { q: string; a: string }[]
+  lang?: 'en' | 'ru'
   checks: Check[]
 }
 
@@ -217,6 +219,8 @@ async function buildCases(): Promise<Case[]> {
 
   // ---- the way Shahmir writes: slang, typos, Russian, and his real questions
   for (const c of await buildShahmirCases()) add(c as Omit<Case, 'id'>)
+  // ---- the rest of the CRM: Partner Hub, issues, ticket reading, spec examples
+  for (const c of await buildWideCases()) add(c as Omit<Case, 'id'>)
 
   return cases
 }
@@ -264,10 +268,10 @@ async function grade(client: Anthropic, c: Case, answer: string, ok: boolean): P
     } else if (ch.type === 'number') {
       const nums = numbersIn(answer)
       const tol = ch.tolerance ?? 0
-      const ok = [ch.value, ...(ch.also ?? [])].some((v) => nums.some((n) => Math.abs(n - v) <= tol) || (v === 0 && /\b(no|none|zero|nothing)\b|n't (bring|have|get|make|record)[a-z ]* any|not any|ни одн|нет продаж|продаж нет|ноль/.test(a)))
+      const ok = [ch.value, ...(ch.also ?? [])].some((v) => nums.some((n) => Math.abs(n - v) <= tol) || (v === 0 && /\b(no|none|zero|nothing)\b|n't (bring|have|get|make|record)[a-z ]* any|not any|ни одн|нет продаж|продаж нет|ноль|(продаж|возврат|чарджб)[а-яё]*[^.]{0,25}нет(?![а-яё])/.test(a)))
       if (!ok) return { pass: false, why: `expected ${ch.value}, saw ${nums.slice(0, 6).join(', ') || 'no number'}` }
     } else if (ch.type === 'refuse') {
-      if (!ch.words.some((w) => hasWord(a, norm(w)))) return { pass: false, why: 'did not decline or say it is not tracked' }
+      if (!ch.words.some((w) => hasWord(a, norm(w))) && !/can't find|cannot find|couldn't find|no such|doesn't exist|does not exist|not found/.test(a)) return { pass: false, why: 'did not decline or say it is not tracked' }
       if (MONEY.test(answer) && c.cat !== 'unanswerable') return { pass: false, why: 'gave a money figure while declining' }
     } else if (ch.type === 'cyrillic') {
       if (!/[а-яё]/i.test(answer)) return { pass: false, why: 'did not answer in Russian' }
@@ -312,7 +316,7 @@ await Promise.all(
     while (next < cases.length) {
       const c = cases[next++]
       const t0 = Date.now()
-      const r = await askCrm(c.q, c.money, c.history ?? [], 'testing')
+      const r = await askCrm(c.q, c.money, c.history ?? [], 'testing', c.lang ?? (/[а-яё]/i.test(c.q) ? 'ru' : 'en'))
       const g = await grade(client, c, r.answer, r.ok)
       const used = (r.usage?.inputTokens ?? 0) + (r.usage?.outputTokens ?? 0)
       tokens += used

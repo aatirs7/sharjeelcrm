@@ -88,6 +88,10 @@ export async function approveAndSend(itemId: string, text: string, basedOnMessag
     .returning()
   if (!claimed) return { ok: false, error: t('This was just answered or closed by someone else. The page has been refreshed.') }
   const release = () => db.update(opsItems).set({ sendingAt: null }).where(eq(opsItems.id, itemId))
+  if (claimed.draftEscalate && (RANK[who.role as keyof typeof RANK] ?? 0) < RANK.manager) {
+    await release()
+    return { ok: false, error: t('The AI flagged this one for a manager. Ask a manager to check and send it.') }
+  }
 
   try {
     if (!claimed.channelId) {
@@ -379,7 +383,29 @@ export async function saveClaudeKey(key: string | null): Promise<ActionResult> {
 
 // ---------------------------------------------------------------- ask the CRM
 
-export async function askTheCrm(question: string, history: { q: string; a: string }[] = []): Promise<{ ok: boolean; answer: string; lookups: string[] }> {
+/**
+ * Links for every deal an answer mentions: the Operations reply box when the
+ * customer is waiting on us, otherwise the deal page.
+ */
+async function answerLinks(answer: string): Promise<Record<string, { href: string; reply: boolean }>> {
+  const nums = [...new Set([...answer.matchAll(/DEAL-(\d+)/g)].map((m) => Number(m[1])))].filter((n) => Number.isSafeInteger(n)).slice(0, 40)
+  if (!nums.length) return {}
+  const rows = await db.select({ id: leads.id, n: leads.dealNumber }).from(leads).where(inArray(leads.dealNumber, nums))
+  if (!rows.length) return {}
+  const items = await db
+    .select({ id: opsItems.id, leadId: opsItems.leadId, kind: opsItems.kind })
+    .from(opsItems)
+    .where(and(inArray(opsItems.leadId, rows.map((r) => r.id)), inArray(opsItems.status, ['open', 'escalated', 'snoozed'])))
+  const out: Record<string, { href: string; reply: boolean }> = {}
+  for (const r of rows) {
+    const mine = items.filter((i) => i.leadId === r.id)
+    const item = mine.find((i) => i.kind === 'customer_waiting') ?? mine[0]
+    out[`DEAL-${r.n}`] = item ? { href: `/operations?item=${item.id}`, reply: item.kind === 'customer_waiting' } : { href: `/tickets/${r.id}`, reply: false }
+  }
+  return out
+}
+
+export async function askTheCrm(question: string, history: { q: string; a: string }[] = []): Promise<{ ok: boolean; answer: string; lookups: string[]; links?: Record<string, { href: string; reply: boolean }> }> {
   const t = await getT()
   let who: { name: string; role: string }
   try {
@@ -394,6 +420,7 @@ export async function askTheCrm(question: string, history: { q: string; a: strin
   const money = effectiveCan(who.role as Role, 'financials', overrides)
   const lang = await getLang()
   const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [], 'assistant', lang)
-  await db.insert(opsEvents).values({ itemId: null, action: 'asked', actor: who.name, detail: { question: q.slice(0, 500), lookups: res.lookups, usage: res.usage ?? null } })
-  return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => t(LOOKUP_LABELS[l] ?? l)) }
+  await db.insert(opsEvents).values({ itemId: null, action: 'asked', actor: who.name, detail: { question: q.slice(0, 500), answer: res.answer.slice(0, 2000), ok: res.ok, lookups: res.lookups, usage: res.usage ?? null } })
+  const links = res.ok ? await answerLinks(res.answer).catch(() => ({})) : {}
+  return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => t(LOOKUP_LABELS[l] ?? l)), links }
 }

@@ -3,6 +3,7 @@ import { or, ilike, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { leads, customers, products, coaches } from '@/lib/db/schema'
 import { assistantAvailable } from '@/lib/ops/assistant-access'
+import { aiConfigured } from '@/lib/ops/ai'
 import { AskBar, ExampleChips } from '@/components/search/ask-bar'
 import { AiAnswer } from '@/components/search/ai-answer'
 import { cn } from '@/lib/utils'
@@ -81,7 +82,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
       <AskBar initial={query} aiOn={aiOn} autoFocus={!query} />
       {!query && <ExampleChips aiOn={aiOn} />}
-      {!query && !aiOn && (
+      {!query && !aiOn && !(await aiConfigured()) && (
         <p className="text-center text-xs text-muted-foreground">
           {t('Add a Claude API key under Settings, Operations to ask questions in plain English.')}
         </p>

@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, ne } from 'drizzle-orm'
 import { db } from '../db'
 import { customers, leads, opsTicketScans, orders, products } from '../db/schema'
 import { formatCents } from '../money'
@@ -42,6 +42,25 @@ export async function dealFacts(leadId: string, now = new Date()): Promise<DealF
     lines.push(`Interested in: ${product.name} (${formatCents(product.priceCents)}), not paid yet`)
   } else {
     lines.push('No purchase recorded on this deal yet')
+  }
+
+  // A past buyer opening a new (support) ticket: their purchases live on
+  // earlier deals. Match by Discord user id only, never by username.
+  if (!order && lead.discordUserId) {
+    const past = await db
+      .select({ o: orders, deal: leads.dealNumber })
+      .from(orders)
+      .innerJoin(leads, eq(leads.id, orders.leadId))
+      .where(and(eq(leads.discordUserId, lead.discordUserId), ne(leads.id, lead.id), eq(orders.paymentStatus, 'paid')))
+      .orderBy(desc(orders.paidAt))
+      .limit(3)
+    for (const p of past) {
+      const delivered = p.o.deliveredAt
+      const ends = delivered ? p.o.warrantyEnd ?? new Date(delivered.getTime() + p.o.warrantyDays * DAY) : null
+      lines.push(
+        `Earlier purchase on DEAL-${p.deal}: ${p.o.package}${p.o.paidAt ? `, paid ${fmtDate(p.o.paidAt)}` : ''}${delivered ? `, delivered ${fmtDate(delivered)}, warranty ${ends!.getTime() >= now.getTime() ? `until ${fmtDate(ends!)}` : `ended ${fmtDate(ends!)}`}` : ', not marked delivered'}`,
+      )
+    }
   }
 
   let deliveredAt: Date | null = null

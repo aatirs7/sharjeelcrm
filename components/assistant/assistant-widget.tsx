@@ -1,5 +1,6 @@
 'use client'
 
+import { RichAnswer, type AnswerLinks } from './rich-answer'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { usePathname } from 'next/navigation'
 import { ArrowUp, Bot, RotateCcw, X } from 'lucide-react'
@@ -12,6 +13,7 @@ interface Turn {
   a: string
   ok: boolean
   lookups: string[]
+  links?: AnswerLinks
 }
 
 const STORE = 'crm_assistant_chat_v1'
@@ -73,7 +75,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
     start(async () => {
       try {
         const r = await askTheCrm(question, turns.slice(-6).map((t) => ({ q: t.q, a: t.a })))
-        setTurns((t) => [...t, { q: question, a: r.answer, ok: r.ok, lookups: r.lookups }])
+        setTurns((t) => [...t, { q: question, a: r.answer, ok: r.ok, lookups: r.lookups, links: r.links }])
       } catch {
         setTurns((t) => [...t, { q: question, a: tr('Something went wrong. Try again.'), ok: false, lookups: [] }])
       } finally {
@@ -152,7 +154,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
                   <div key={i} className="space-y-2">
                     <Bubble side="me">{t.q}</Bubble>
                     <Bubble side="bot" error={!t.ok}>
-                      {t.a}
+                      {t.ok ? <RichAnswer text={t.a} links={t.links} /> : t.a}
                       {t.lookups.length > 0 && (
                         <span className="mt-2 block font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
                           {tr('from')} {[...new Set(t.lookups)].join(' · ')}

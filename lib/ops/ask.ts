@@ -1,7 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { coaches, commissions, customers, inventoryItems, leads, opsItems, opsTicketScans, orders, payouts, products, tasks } from '../db/schema'
+import { ticketTranscripts, coaches, commissions, customers, inventoryItems, issues, leads, opsItems, opsTicketScans, orders, partnerContent, partnerRewards, partnerTasks, payouts, products, tasks } from '../db/schema'
+import { attentionFor, nyMonth, partnerRows } from '../partners/core'
+import { recentMessages } from './watch'
+import { redactMessage } from './redact'
 import { formatCents } from '../money'
 import { getAnthropicKey } from './secret'
 import { cleanReply, DRAFT_MODEL } from './ai'
@@ -70,11 +73,18 @@ function tool(name: string, description: string, properties: Record<string, unkn
 
 const LOOKUPS: Lookup[] = [
   {
-    tool: tool('sales_summary', 'Sales in a date range: paid orders, refunds, chargebacks, delivered vs not, and (if allowed) revenue. Dates are payment dates.', dateRange),
+    tool: tool('sales_summary', 'Sales in a date range: paid orders, delivered vs not, and (if allowed) revenue, by payment date. Also refunds and chargebacks recorded in the range (by when the refund was recorded, whatever month the sale was): use refunds_in_period for "how many refunds this month".', dateRange),
     run: async (input, money) => {
       const { from, to } = range(input)
       const rows = await db.select().from(orders).where(and(gte(orders.paidAt, from), lt(orders.paidAt, to)))
       const paid = rows.filter((o) => o.paymentStatus === 'paid')
+      // Refunds by when they were recorded (the row's last change), not when the sale was paid.
+      const backs = await db
+        .select({ ps: orders.paymentStatus, st: orders.status, n: sql<number>`count(*)::int`, cents: sql<number>`coalesce(sum(${orders.priceCents}), 0)::int` })
+        .from(orders)
+        .where(and(or(inArray(orders.paymentStatus, ['refunded', 'chargeback']), inArray(orders.status, ['refunded', 'chargeback'])), gte(orders.updatedAt, from), lt(orders.updatedAt, to)))
+        .groupBy(orders.paymentStatus, orders.status)
+      const isRefund = (b: (typeof backs)[number]) => b.ps === 'refunded' || b.st === 'refunded'
       return {
         from: day(from),
         to: day(to),
@@ -82,6 +92,10 @@ const LOOKUPS: Lookup[] = [
         paid: paid.length,
         refunded: rows.filter((o) => o.paymentStatus === 'refunded' || o.status === 'refunded').length,
         chargebacks: rows.filter((o) => o.paymentStatus === 'chargeback' || o.status === 'chargeback').length,
+        refunds_in_period: backs.filter(isRefund).reduce((a, b) => a + b.n, 0),
+        chargebacks_in_period: backs.filter((b) => !isRefund(b)).reduce((a, b) => a + b.n, 0),
+        ...(money ? { refunded_amount_in_period: formatCents(backs.filter(isRefund).reduce((a, b) => a + b.cents, 0)) } : {}),
+        note: 'refunded/chargebacks count sales paid in the range that were later refunded; *_in_period count refunds recorded in the range.',
         delivered: paid.filter((o) => o.deliveryStatus === 'delivered').length,
         not_marked_delivered: paid.filter((o) => o.deliveryStatus !== 'delivered').length,
         ...(money ? { revenue: formatCents(paid.reduce((s, o) => s + o.priceCents, 0)) } : {}),
@@ -189,35 +203,39 @@ const LOOKUPS: Lookup[] = [
     },
   },
   {
-    tool: tool('repeat_contacts', 'Customers who opened several tickets in a date range.', {
+    tool: tool('repeat_contacts', 'Customers who opened several tickets in a date range, with how many were purchases and how many were other contacts (support, questions). Use support_only=true for "contacted support multiple times".', {
       ...dateRange,
       min_tickets: { type: ['number', 'null'], description: 'At least this many tickets (default 2).' },
+      support_only: { type: ['boolean', 'null'], description: 'Count only tickets that did not become a purchase.' },
     }),
     run: async (input) => {
       const { from, to } = range(input)
       const min = typeof input.min_tickets === 'number' ? Math.max(2, input.min_tickets) : 2
+      const noOrder = sql`not exists (select 1 from ${orders} o where o.lead_id = ${leads.id})`
       const rows = await db
-        .select({ who: sql<string>`coalesce(${leads.discordUserId}, ${leads.discordUsername})`, user: sql<string>`max(${leads.discordUsername})`, n: sql<number>`count(*)::int`, deals: sql<string>`string_agg('DEAL-' || ${leads.dealNumber}, ', ' order by ${leads.dealNumber})` })
+        .select({ who: sql<string>`coalesce(${leads.discordUserId}, ${leads.discordUsername})`, user: sql<string>`max(${leads.discordUsername})`, n: sql<number>`count(*)::int`, other: sql<number>`count(*) filter (where ${noOrder})::int`, deals: sql<string>`string_agg('DEAL-' || ${leads.dealNumber}, ', ' order by ${leads.dealNumber})` })
         .from(leads)
-        .where(and(gte(leads.createdAt, from), lt(leads.createdAt, to)))
+        .where(and(gte(leads.createdAt, from), lt(leads.createdAt, to), input.support_only === true ? noOrder : undefined))
         .groupBy(sql`coalesce(${leads.discordUserId}, ${leads.discordUsername})`)
         .having(sql`count(*) >= ${min}`)
         .orderBy(desc(sql`count(*)`))
         .limit(MAX_ROWS)
-      return rows.map((r) => ({ customer: r.user, tickets: r.n, deals: r.deals }))
+      return rows.map((r) => ({ customer: r.user, tickets: r.n, purchases: r.n - r.other, other_contacts: r.other, deals: r.deals }))
     },
   },
   {
-    tool: tool('find_customer', 'Look up a customer by Discord username (partial match): their deals, orders and anything open for them.', {
-      username: { type: 'string', description: 'Discord username or part of it.' },
+    tool: tool('find_customer', 'Look up a customer by Discord username or email (partial match): their deals, orders and anything open for them. Website orders store the buyer email as the username. If the name is a partner or coach instead, the result says so.', {
+      username: { type: 'string', description: 'Discord username, email, or part of either.' },
     }),
     run: async (input, money) => {
       const q = String(input.username ?? '').trim().slice(0, 50)
       if (q.length < 2) return { error: 'username too short' }
-      const leadRows = await db.select().from(leads).where(ilike(leads.discordUsername, `%${q}%`)).orderBy(desc(leads.createdAt)).limit(MAX_ROWS)
+      const leadRows = await db.select().from(leads).where(or(ilike(leads.discordUsername, `%${q}%`), ilike(leads.email, `%${q}%`))).orderBy(desc(leads.createdAt)).limit(MAX_ROWS)
       const custRows = await db.select().from(customers).where(ilike(customers.discordUsername, `%${q}%`)).limit(5)
       const orderRows = leadRows.length ? await db.select().from(orders).where(inArray(orders.leadId, leadRows.map((l) => l.id))) : []
+      const partnerHits = await db.select({ name: coaches.name, code: coaches.promoCode }).from(coaches).where(or(ilike(coaches.name, `%${q}%`), ilike(coaches.promoCode, `%${q}%`))).limit(5)
       return {
+        ...(partnerHits.length ? { partners_with_this_name: partnerHits, hint: 'This name matches a partner/coach: for their sales use referral_sales or partners_overview.' } : {}),
         customers: custRows.map((c) => ({ username: c.discordUsername, orders: c.totalOrders, ...(money ? { spent: formatCents(c.totalSpentCents) } : {}), risk: c.riskStatus })),
         deals: leadRows.map((l) => {
           const o = orderRows.find((x) => x.leadId === l.id)
@@ -404,7 +422,158 @@ const MORE_LOOKUPS: Lookup[] = [
   },
 ]
 
-const ALL_LOOKUPS = [...LOOKUPS, ...MORE_LOOKUPS]
+const PARTNER_LOOKUPS: Lookup[] = [
+  {
+    tool: tool('ticket_conversation', 'Read what was said in a Discord ticket: the latest messages of one deal, marked customer / staff / bot. Login details, emails and phone numbers are hidden. Give a deal number, or a customer username to read their most recent ticket. Use for "what did X ask", "what is the problem in deal N", "did we reply".', {
+      deal_number: { type: ['number', 'null'], description: 'Deal number without DEAL-, or null.' },
+      username: { type: ['string', 'null'], description: 'Customer Discord username (partial ok), or null.' },
+    }),
+    run: async (input) => {
+      let lead = typeof input.deal_number === 'number' ? await db.query.leads.findFirst({ where: eq(leads.dealNumber, input.deal_number) }) : undefined
+      if (!lead && typeof input.username === 'string' && input.username.trim()) {
+        lead = await db.query.leads.findFirst({ where: ilike(leads.discordUsername, `%${input.username.trim()}%`), orderBy: desc(leads.createdAt) })
+      }
+      if (!lead) return { error: 'no such deal or customer' }
+      const who = (authorId: string, bot: boolean) => (bot ? 'bot' : authorId && authorId === lead!.discordUserId ? 'customer' : 'staff')
+      const fmt = (at: Date, role: string, text: string, files: string[]) => ({ at: at.toISOString().slice(0, 16).replace('T', ' '), from: role, text: redactMessage(text, files).slice(0, 500) || (files.length ? '[attachment]' : '') })
+      let msgs: ReturnType<typeof fmt>[] = []
+      let source = 'live ticket'
+      if (lead.discordChannelId) {
+        try {
+          msgs = (await recentMessages(lead.discordChannelId, 40)).map((m) => fmt(m.at, who(m.authorId, m.bot), m.text, m.attachments))
+        } catch {
+          msgs = []
+        }
+      }
+      if (!msgs.length) {
+        const tr = await db.query.ticketTranscripts.findFirst({ where: eq(ticketTranscripts.leadId, lead.id) })
+        if (tr) {
+          source = 'saved copy (ticket was closed)'
+          const list = (tr.messages as { at: string; authorId: string; bot: boolean; content: string; attachments?: string[] }[]).slice(-40)
+          msgs = list.map((m) => fmt(new Date(m.at), who(m.authorId, m.bot), m.content ?? '', m.attachments ?? []))
+        }
+      }
+      if (!msgs.length) return { deal: `DEAL-${lead.dealNumber}`, customer: lead.discordUsername, error: 'The ticket is gone and no copy was saved.' }
+      return { deal: `DEAL-${lead.dealNumber}`, customer: lead.discordUsername, source, messages: msgs.filter((m) => m.text) }
+    },
+  },
+  {
+    tool: tool('partners_overview', 'Partner Hub: coaches, creators and affiliates with status, tier, sales this month and all time, monthly video target and progress, reward status, contract end and (if allowed) commission owed. Optional filter by name or promo code. Also returns who needs attention today.', {
+      name: { type: ['string', 'null'], description: 'Part of a partner name or promo code, or null for everyone.' },
+    }),
+    run: async (input, money) => {
+      const rows = await partnerRows()
+      const q = typeof input.name === 'string' ? input.name.trim().toLowerCase() : ''
+      const pick = q ? rows.filter((r) => r.name.toLowerCase().includes(q) || (r.promoCode ?? '').toLowerCase().includes(q)) : rows
+      const attention = attentionFor(pick)
+      const active = rows.filter((r) => r.accessStatus === 'active')
+      return {
+        month: nyMonth(),
+        total_partners: rows.length,
+        active: active.length,
+        paused: rows.filter((r) => r.accessStatus === 'paused').length,
+        ended: rows.filter((r) => r.accessStatus === 'banned').length,
+        with_sales_this_month: rows.filter((r) => r.salesThisMonth > 0).length,
+        partners: pick
+          .sort((a, b) => b.salesThisMonth - a.salesThisMonth || b.salesAllTime - a.salesAllTime)
+          .slice(0, MAX_ROWS)
+          .map((r) => ({
+            name: r.name,
+            promo_code: r.promoCode,
+            access: r.accessStatus,
+            stage: r.hubStatus,
+            tier: r.tier,
+            sales_this_month: r.salesThisMonth,
+            sales_all_time: r.salesAllTime,
+            referred_tickets: r.referralsAllTime,
+            video_target: r.requirement || null,
+            videos_counted_this_month: r.contentThisMonth,
+            videos_waiting_review: r.contentPending,
+            reward_this_month: r.rewardThisMonth,
+            contract_end: r.contractEnd,
+            ...(money ? { commission_per_sale: formatCents(r.commissionPerSaleCents), ready_to_pay: formatCents(r.readyCents), in_hold: formatCents(r.holdCents) } : {}),
+          })),
+        needs_attention: attention.slice(0, MAX_ROWS).map((a) => ({ partner: pick.find((r) => r.id === a.partnerId)?.name, what: a.detail.replace(/\{(\w+)\}/g, (_, k) => String(a.values?.[k] ?? '')) })),
+      }
+    },
+  },
+  {
+    tool: tool('partner_videos', 'Videos partners posted (Partner Hub content): counts by status, the ones waiting for review, and recent ones. Optional filter by partner name.', {
+      name: { type: ['string', 'null'], description: 'Part of a partner name or promo code, or null for all.' },
+    }),
+    run: async (input) => {
+      const q = typeof input.name === 'string' && input.name.trim() ? `%${input.name.trim()}%` : null
+      const rows = await db
+        .select({ c: partnerContent, partner: coaches.name })
+        .from(partnerContent)
+        .innerJoin(coaches, eq(coaches.id, partnerContent.coachId))
+        .where(q ? or(ilike(coaches.name, q), ilike(coaches.promoCode, q)) : undefined)
+        .orderBy(desc(partnerContent.createdAt))
+        .limit(500)
+      const count = (st: string) => rows.filter((r) => r.c.status === st).length
+      return {
+        total: rows.length,
+        waiting_review: count('submitted'),
+        approved: count('approved'),
+        rejected: count('rejected'),
+        needs_correction: count('needs_correction'),
+        recent: rows.slice(0, MAX_ROWS).map((r) => ({ partner: r.partner, platform: r.c.platform, status: r.c.status, published: r.c.publishedOn, submitted: day(r.c.createdAt) })),
+      }
+    },
+  },
+  {
+    tool: tool('partner_rewards', 'Monthly free-package rewards for partners in a month (YYYY-MM, default this month): who earned, was approved, issued or redeemed.', {
+      month: { type: ['string', 'null'], description: 'YYYY-MM, or null for this month.' },
+    }),
+    run: async (input) => {
+      const month = typeof input.month === 'string' && /^\d{4}-\d{2}$/.test(input.month) ? input.month : nyMonth()
+      const rows = await db.select({ r: partnerRewards, partner: coaches.name }).from(partnerRewards).innerJoin(coaches, eq(coaches.id, partnerRewards.coachId)).where(eq(partnerRewards.month, month))
+      const eligibleNoReward = (await partnerRows(month)).filter((p) => p.rewardEligible && p.requirement > 0 && p.contentThisMonth >= p.requirement && !p.rewardThisMonth)
+      return {
+        month,
+        rewards: rows.map((x) => ({ partner: x.partner, status: x.r.status, package: x.r.package, approved_by: x.r.approvedBy })),
+        reached_target_not_decided_yet: eligibleNoReward.map((p) => p.name),
+      }
+    },
+  },
+  {
+    tool: tool('partner_tasks', 'Open Partner Hub tasks (follow-ups, contract renewals, content checks), with who they are assigned to and due date.', {}),
+    run: async () => {
+      const rows = await db
+        .select({ t: partnerTasks, partner: coaches.name })
+        .from(partnerTasks)
+        .leftJoin(coaches, eq(coaches.id, partnerTasks.coachId))
+        .where(sql`${partnerTasks.status} <> 'done'`)
+        .orderBy(partnerTasks.dueOn)
+        .limit(MAX_ROWS)
+      return rows.map((x) => ({ task: x.t.title, partner: x.partner, status: x.t.status, priority: x.t.priority, due: x.t.dueOn, assigned_to: x.t.assigneeRepId }))
+    },
+  },
+  {
+    tool: tool('issues_and_replacements', 'Problems logged on orders on the Issues page (login issue, banned account, not as described...) and replacement status (requested, in progress, done). Use with open_support_items for replacement questions.', {
+      open_only: { type: ['boolean', 'null'], description: 'Only unresolved issues (default true).' },
+    }),
+    run: async (input) => {
+      const openOnly = input.open_only !== false
+      const rows = await db
+        .select({ i: issues, deal: leads.dealNumber, user: leads.discordUsername })
+        .from(issues)
+        .innerJoin(orders, eq(orders.id, issues.orderId))
+        .leftJoin(leads, eq(leads.id, orders.leadId))
+        .where(openOnly ? sql`${issues.resolvedAt} is null` : undefined)
+        .orderBy(desc(issues.openedAt))
+        .limit(200)
+      return {
+        total: rows.length,
+        note: 'Only issues staff logged on the Issues page. Replacement requests customers made in tickets show under open_support_items.',
+        replacement_requested_or_in_progress: rows.filter((r) => r.i.replacementStatus === 'requested' || r.i.replacementStatus === 'in_progress').length,
+        list: rows.slice(0, MAX_ROWS).map((r) => ({ deal: r.deal ? `DEAL-${r.deal}` : null, customer: r.user, type: r.i.issueType, replacement: r.i.replacementStatus, opened: day(r.i.openedAt), resolved: day(r.i.resolvedAt) })),
+      }
+    },
+  },
+]
+
+const ALL_LOOKUPS = [...LOOKUPS, ...MORE_LOOKUPS, ...PARTNER_LOOKUPS]
 
 function system(money: boolean, lang: 'en' | 'ru' = 'en'): string {
   const today = new Date().toISOString().slice(0, 10)
@@ -427,11 +596,14 @@ ${money ? '' : '- This person does not have access to revenue or money figures. 
   Every Discord ticket is a deal numbered DEAL-10001 and up, so a short number like "600" or "610" most likely means DEAL-10600 / DEAL-10610: look those up. Closed or deleted tickets keep their deal in the CRM, and admins can read the saved chat on the deal page.
   A sale is recorded when staff press Mark Paid in the ticket, or automatically for card (Square/Blitz) and exact crypto payments. A buyer who used a coach's promo code or link credits that coach.
   Commission: $100 per paid referred sale by default (some coaches have their own amount), held 7 days, then ready to pay. Refunds and chargebacks cancel it. The coach sees their referrals, commission and payouts on their own coach dashboard and can request a payout there.
+  Coach logins: on the Coaches page (Partners menu) press Generate login code next to the coach and send them the code; they sign in with it (or with Discord) and see their own dashboard.
   Paying coaches: the CRM never sends money. Staff pay the coach by their usual method (outside the CRM), then record it on the Payouts page, which marks those commissions paid.
   After delivery the bot asks the buyer for a review and mentions the referral program, a couple of days later.
 - For "what do I need to do" questions: give 3 or 4 short lines with the main counts (customers waiting, paid but not delivered, payouts owed) and point them to the Operations page. Don't list individual deals unless asked.
 - For "how do I" questions about using the CRM, answer from this map of the app:
-  Operations: everything needing attention (customers waiting, delayed orders, chargebacks), AI reply drafts with Approve & send, and marking deliveries. Ask: this assistant and search. Deals: every ticket and its status. Orders: paid sales, mark delivered, warranty. Customers: buyer history. Money menu: dashboard, revenue, analytics, payouts (pay coaches). Partners menu: coaches (promo codes, login codes, commission), content, leaderboard. More menu: issues, tasks, products (prices), inventory (stock), workers (staff logins), fraud, audit log, settings (payment links, crypto wallets, Operations settings and policies), permissions.
+  Operations: everything needing attention (customers waiting, delayed orders, chargebacks), AI reply drafts with Approve & send, and marking deliveries. Ask: this assistant and search. Deals: every ticket and its status. Orders: paid sales, mark delivered, warranty. Customers: buyer history. Money menu: dashboard, revenue, analytics, payouts (pay coaches). Partners menu: Partner Hub (every partner's profile, status, tier, contract, video targets, video review, monthly rewards, notes, tasks, resources, and who needs attention), coaches (promo codes, login codes, commission), content, leaderboard. More menu: issues, tasks, products (prices), inventory (stock), workers (staff logins), fraud, audit log, settings (payment links, crypto wallets, Operations settings and policies), permissions.
+  The EN / RU switch at the top right turns the whole CRM to Russian. On a partner's page in the Partner Hub there are Pause, End and Reactivate buttons, the profile (contract dates, tier, targets), videos, notes, tasks and an AI message drafter.
+  You can read a ticket's latest messages with the ticket_conversation lookup (login details are hidden).
   In Discord tickets staff use the buttons: Claim, Mark Paid (records the sale), Mark Completed (marks it delivered and starts the warranty).`
 }
 
@@ -525,5 +697,11 @@ export const LOOKUP_LABELS: Record<string, string> = {
   stock: 'stock',
   recent_sales: 'recent sales',
   payouts_history: 'payouts',
+  ticket_conversation: 'ticket messages',
+  partners_overview: 'partners',
+  partner_videos: 'partner videos',
+  partner_rewards: 'partner rewards',
+  partner_tasks: 'partner tasks',
+  issues_and_replacements: 'issues',
 }
 

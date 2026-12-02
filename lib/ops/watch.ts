@@ -474,9 +474,21 @@ export async function labelAndDraft(
       needsReply: triage.data.needs_reply,
       needsManager: draft?.ok ? draft.data.needs_manager : null,
       forMessageId: newest,
+      // Every recommendation is kept, even after a newer draft replaces it.
+      draft: draft?.ok ? { reply: draft.data.reply, nextStep: draft.data.next_step || null, reason: draft.data.reason } : null,
+      summary: triage.data.summary,
       usage,
     },
   })
+  // When the policies don't cover it, the AI hands it to a manager instead of guessing.
+  if (draft?.ok && draft.data.needs_manager) {
+    const esc = await db
+      .update(opsItems)
+      .set({ status: 'escalated', escalatedAt: new Date(), escalatedBy: 'AI', escalationNote: draft.data.reason.slice(0, 500) })
+      .where(and(eq(opsItems.id, item.id), eq(opsItems.status, 'open')))
+      .returning({ id: opsItems.id })
+    if (esc.length) await db.insert(opsEvents).values({ itemId: item.id, action: 'escalated', actor: 'ai', detail: { reason: draft.data.reason.slice(0, 500) } })
+  }
   return draft?.ok ? 'drafted' : 'labelled'
 }
 

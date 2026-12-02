@@ -5,8 +5,9 @@ import { Sparkles } from 'lucide-react'
 import { askTheCrm } from '@/lib/actions/ops'
 import { useT } from '@/lib/i18n/client'
 import { cn } from '@/lib/utils'
+import { RichAnswer, type AnswerLinks } from '@/components/assistant/rich-answer'
 
-type State = { status: 'loading' } | { status: 'done'; ok: boolean; answer: string; lookups: string[] }
+type State = { status: 'loading' } | { status: 'done'; ok: boolean; answer: string; lookups: string[]; links?: AnswerLinks }
 
 /** The AI's answer to a question, worked out from the CRM's own data. */
 export function AiAnswer({ question }: { question: string }) {
@@ -16,7 +17,7 @@ export function AiAnswer({ question }: { question: string }) {
   useEffect(() => {
     let live = true
     askTheCrm(question)
-      .then((r) => live && setState({ status: 'done', ok: r.ok, answer: r.answer, lookups: r.lookups }))
+      .then((r) => live && setState({ status: 'done', ok: r.ok, answer: r.answer, lookups: r.lookups, links: r.links }))
       .catch(() => live && setState({ status: 'done', ok: false, answer: t('Something went wrong. Try again.'), lookups: [] }))
     return () => {
       live = false
@@ -50,7 +51,13 @@ export function AiAnswer({ question }: { question: string }) {
         </div>
       ) : (
         <div className="relative animate-in fade-in slide-in-from-bottom-1 duration-500">
-          <div className={state.ok ? 'mx-auto max-w-2xl whitespace-pre-wrap text-[16px] leading-relaxed' : 'text-sm text-red-600 dark:text-red-400'}>{state.answer}</div>
+          {state.ok ? (
+            <div className="mx-auto max-w-2xl text-[16px] leading-relaxed">
+              <RichAnswer text={state.answer} links={state.links} centered />
+            </div>
+          ) : (
+            <div className="text-sm text-red-600 dark:text-red-400">{state.answer}</div>
+          )}
           {state.lookups.length > 0 && (
             <div className="mt-5 flex flex-wrap justify-center gap-1.5">
               {[...new Set(state.lookups)].map((l) => (
