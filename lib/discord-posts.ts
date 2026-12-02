@@ -1,6 +1,6 @@
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm'
 import { db } from './db'
-import { leads, orders, opsItems, opsTicketScans } from './db/schema'
+import { issues, leads, orders, opsItems, opsTicketScans } from './db/schema'
 import { getSetting } from './settings'
 import { crmBaseUrl } from './app-url'
 import { dget, dpost, postToChannel } from './discord'
@@ -184,7 +184,7 @@ export async function postSalesPanel(channelId: string): Promise<boolean> {
 export async function postDailyReport(): Promise<boolean> {
   const now = new Date()
   const start = new Date(now.getTime() - 24 * 60 * 60 * 1000)
-  const [newLeads, paidToday, deliveredToday, owed, open, ops] = await Promise.all([
+  const [newLeads, paidToday, deliveredToday, owed, open, ops, openIssues, awaitingPayment] = await Promise.all([
     db.select({ id: leads.id }).from(leads).where(gte(leads.createdAt, start)),
     db.select().from(orders).where(and(gte(orders.paidAt, start), eq(orders.paymentStatus, 'paid'))),
     db.select({ id: orders.id }).from(orders).where(gte(orders.deliveredAt, start)),
@@ -195,6 +195,8 @@ export async function postDailyReport(): Promise<boolean> {
       .where(and(eq(orders.paymentStatus, 'paid'), ne(orders.deliveryStatus, 'delivered'))),
     db.select().from(opsItems).where(inArray(opsItems.status, ['open', 'escalated', 'snoozed'])),
     getSetting('ops'),
+    db.select({ r: issues.replacementStatus }).from(issues).where(isNull(issues.resolvedAt)),
+    db.select({ id: leads.id }).from(leads).where(inArray(leads.status, ['product_selected', 'waiting_payment'])),
   ])
   const stillOwed = owed.filter((o) => !o.leadStatus || ['payment_received', 'fulfillment'].includes(o.leadStatus))
   const delayed = open.filter((i) => i.kind === 'delayed_order').length
@@ -213,6 +215,9 @@ export async function postDailyReport(): Promise<boolean> {
       `Delivered: ${deliveredToday.length}`,
       `Paid, not delivered yet: ${stillOwed.length}${delayed ? ` (${delayed} over ${ops.delayHours}h)` : ''}`,
       unmarked ? `Login sent but not marked delivered: ${unmarked}` : '',
+      `Open support tickets: ${open.filter((i) => i.kind === 'customer_waiting').length}`,
+      `Deals waiting for payment: ${awaitingPayment.length}`,
+      openIssues.length ? `Open issues on delivered accounts: ${openIssues.length}${openIssues.filter((x) => x.r === 'requested' || x.r === 'in_progress').length ? ` (${openIssues.filter((x) => x.r === 'requested' || x.r === 'in_progress').length} replacements pending)` : ''}` : '',
       `Customers waiting for a reply: ${waiting.length}${oldest ? ` (oldest ${days(oldest)} day${days(oldest) === 1 ? '' : 's'})` : ''}`,
       cat('refund') ? `Refund requests open: ${cat('refund')}` : '',
       cat('replacement') ? `Replacement requests open: ${cat('replacement')}` : '',
