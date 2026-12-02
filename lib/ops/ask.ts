@@ -625,7 +625,10 @@ export async function askCrm(
   const key = await getAnthropicKey()
   if (!key) return { ok: false, answer: 'Add a Claude API key in Settings to use this.', lookups: [] }
   const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 50_000 })
-  const tools = ALL_LOOKUPS.map((l) => l.tool)
+  // The lookups and instructions are the same on every call: cache them so
+  // repeat calls (each question takes 2 to 3) pay about a tenth for that part.
+  const tools: Anthropic.Tool[] = ALL_LOOKUPS.map((l, i) => (i === ALL_LOOKUPS.length - 1 ? { ...l.tool, cache_control: { type: 'ephemeral' } } : l.tool))
+  const systemBlocks: Anthropic.TextBlockParam[] = [{ type: 'text', text: system(money, lang), cache_control: { type: 'ephemeral' } }]
   // Earlier turns of this chat, as plain text, so follow-ups like "and last month?" work.
   const messages: Anthropic.MessageParam[] = []
   for (const h of history.slice(-6)) {
@@ -639,7 +642,7 @@ export async function askCrm(
       const res = await client.messages.create({
         model: DRAFT_MODEL,
         max_tokens: 4000,
-        system: system(money, lang),
+        system: systemBlocks,
         tools,
         messages,
         output_config: { effort: 'medium' },

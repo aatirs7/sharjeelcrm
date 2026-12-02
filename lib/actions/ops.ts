@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { and, eq, inArray, isNull, lt, or } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import Anthropic from '@anthropic-ai/sdk'
 import { db } from '../db'
 import { leads, opsEvents, opsItems, opsTicketScans } from '../db/schema'
@@ -418,6 +418,10 @@ export async function askTheCrm(question: string, history: { q: string; a: strin
   if (!(await assistantAvailable())) return { ok: false, answer: t('The assistant is not switched on yet.'), lookups: [] }
   const q = question.trim()
   if (q.length < 3) return { ok: false, answer: t('Type a question first.'), lookups: [] }
+  // Spending guard: at most ASSISTANT_DAILY_LIMIT questions a day across the shop (default 300, about $3 to $5).
+  const cap = Number(process.env.ASSISTANT_DAILY_LIMIT) || 300
+  const [asked] = await db.select({ n: sql<number>`count(*)::int` }).from(opsEvents).where(and(eq(opsEvents.action, 'asked'), gte(opsEvents.at, new Date(Date.now() - 86_400_000))))
+  if ((asked?.n ?? 0) >= cap) return { ok: false, answer: t('The assistant has answered its daily limit of questions. It will be back within 24 hours.'), lookups: [] }
   const overrides = await getSetting('roleOverrides')
   const money = effectiveCan(who.role as Role, 'financials', overrides)
   const lang = await getLang()

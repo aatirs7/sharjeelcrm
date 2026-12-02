@@ -1227,4 +1227,5 @@ export const RU: Record<string, string> = {
   "Results": "Результаты",
   "Who replied, who joined as a partner, and which sources work best.": "Кто ответил, кто стал партнёром и какие источники работают лучше.",
   "Go to the Partner Hub": "Перейти в Партнёрский центр",
+  "The assistant has answered its daily limit of questions. It will be back within 24 hours.": "Помощник ответил на дневной лимит вопросов. Он снова будет доступен в течение 24 часов.",
 }
