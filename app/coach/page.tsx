@@ -6,7 +6,7 @@ import { getCurrentCoachId, isAdmin } from '@/lib/auth'
 import { getCoachPayouts } from '@/lib/queries/payouts'
 import { getLeaderboard } from '@/lib/queries/leaderboard'
 import { getCoachAchievements, ACHIEVEMENTS } from '@/lib/achievements'
-import { formatCents, COMMISSION_MODE, FLAT_COMMISSION_CENTS } from '@/lib/money'
+import { formatCents, COMMISSION_MODE, commissionForSale } from '@/lib/money'
 import { titleCase } from '@/lib/labels'
 import { fmtDate as formatDate } from '@/lib/dates'
 import { MetricCard } from '@/components/dashboard/metric-card'
@@ -114,7 +114,7 @@ export default async function CoachDashboard() {
           <MetricCard label="Approved (payable)" value={formatCents(approvedCents)} accent="admin" />
           <MetricCard label="Paid to date" value={formatCents(paidCents)} />
           {COMMISSION_MODE === 'flat' ? (
-            <MetricCard label="Per referral" value={formatCents(FLAT_COMMISSION_CENTS)} sub="flat, per completed sale" />
+            <MetricCard label="Per referral" value={formatCents(commissionForSale(0, coach))} sub="flat, per completed sale" />
           ) : (
             <MetricCard label="Commission rate" value={`${(Number(coach.commissionRate) * 100).toFixed(0)}%`} />
           )}

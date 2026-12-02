@@ -31,7 +31,7 @@ const STATUS_TONE: Record<string, string> = {
   banned: 'bg-red-500/12 text-red-700 dark:text-red-300',
 }
 
-export default async function PartnerHubPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; status?: string; tier?: string }> }) {
+export default async function PartnerHubPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; status?: string; tier?: string; month?: string }> }) {
   const sp = await searchParams
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? '') ? (sp.tab as Tab) : 'partners'
   const t = await getT()
@@ -40,6 +40,9 @@ export default async function PartnerHubPage({ searchParams }: { searchParams: P
   const attention = attentionFor(rows)
   const canPay = await hasCapability('payouts')
   const { day, days } = monthProgress()
+  // Rewards can be settled for this month and the two before it.
+  const rewardMonths = [0, 1, 2].map((k) => { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 - k, 15)); return d.toISOString().slice(0, 7) })
+  const rewardMonth = rewardMonths.includes(sp.month ?? '') ? sp.month! : month
 
   const active = rows.filter((r) => r.accessStatus === 'active')
   const pendingContent = rows.reduce((s, r) => s + r.contentPending, 0)
@@ -79,7 +82,7 @@ export default async function PartnerHubPage({ searchParams }: { searchParams: P
 
       {tab === 'partners' && <PartnersTab rows={rows} attention={attention} sp={sp} canPay={canPay} t={t} />}
       {tab === 'content' && <ContentReview items={await reviewItems(rows)} />}
-      {tab === 'rewards' && <RewardsBoard month={month} rows={await rewardRows(rows, month)} />}
+      {tab === 'rewards' && <RewardsBoard month={rewardMonth} months={rewardMonths} canApprove={canPay} rows={await rewardRows(rewardMonth === month ? rows : await partnerRows(rewardMonth), rewardMonth)} />}
       {tab === 'payments' && <PaymentsTab rows={rows} canPay={canPay} t={t} />}
       {tab === 'tasks' && <TaskBoard tasks={await taskRows(rows)} partners={rows.map((r) => ({ id: r.id, name: r.name }))} staff={await staffList()} />}
       {tab === 'resources' && <ResourceManager items={await resourceRows()} />}

@@ -1,8 +1,8 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { partnerContent, partnerProfiles, partnerResources } from '@/lib/db/schema'
 import { getT } from '@/lib/i18n/server'
-import { monthRange, nyMonth, requirementTotal } from '@/lib/partners/core'
+import { contentMoment, creditedCount, monthRange, nyMonth, requirementTotal } from '@/lib/partners/core'
 import { CONTENT_STATUS, PLATFORM_LABELS, REWARD_STATUS, tierLabel } from '@/lib/partners/labels'
 import { RESOURCE_KINDS } from './resource-manager'
 import { SectionLabel } from '@/components/page-header'
@@ -19,18 +19,20 @@ export async function PartnerPortal({ coachId }: { coachId: string }) {
   const t = await getT()
   const month = nyMonth()
   const { start, end } = monthRange(month)
-  const [profile, content, resources, reward] = await Promise.all([
+  const [profile, content, resources, reward, byPlatform] = await Promise.all([
     db.query.partnerProfiles.findFirst({ where: eq(partnerProfiles.coachId, coachId) }),
     db.select().from(partnerContent).where(eq(partnerContent.coachId, coachId)).orderBy(desc(partnerContent.createdAt)).limit(30),
     db.select().from(partnerResources).where(eq(partnerResources.visible, true)).orderBy(partnerResources.sortOrder, partnerResources.createdAt),
     db.query.partnerRewards.findFirst({ where: (r, { and }) => and(eq(r.coachId, coachId), eq(r.month, month)) }),
+    db
+      .select({ platform: partnerContent.platform, n: sql<number>`count(*)::int` })
+      .from(partnerContent)
+      .where(and(eq(partnerContent.coachId, coachId), eq(partnerContent.status, 'approved'), sql`${contentMoment} >= ${start}`, sql`${contentMoment} < ${end}`))
+      .groupBy(partnerContent.platform),
   ])
   const target = requirementTotal(profile?.requirements)
-  const inMonth = (c: (typeof content)[number]) => {
-    const d = c.publishedOn ? new Date(`${c.publishedOn}T12:00:00Z`) : c.createdAt
-    return d >= start && d < end
-  }
-  const approved = content.filter((c) => c.status === 'approved' && inMonth(c)).length
+  const counts = Object.fromEntries(byPlatform.map((b) => [b.platform, b.n]))
+  const approved = creditedCount(profile?.requirements, counts)
   const pct = target ? Math.min(100, Math.round((approved / target) * 100)) : 0
 
   return (
@@ -42,7 +44,7 @@ export async function PartnerPortal({ coachId }: { coachId: string }) {
             <>
               <div className="flex items-baseline justify-between">
                 <span className="font-medium">{t('{done} of {target} videos approved', { done: approved, target })}</span>
-                <span className="text-sm text-muted-foreground">{profile?.requirements.map((r) => `${r.count} ${PLATFORM_LABELS[r.platform] ?? r.platform}`).join(' · ')}</span>
+                <span className="text-sm text-muted-foreground">{profile?.requirements.map((r) => `${Math.min(counts[r.platform] ?? 0, r.count)}/${r.count} ${PLATFORM_LABELS[r.platform] ?? r.platform}`).join(' · ')}</span>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
                 <div className={cn('h-full', approved >= target ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${pct}%` }} />
@@ -73,6 +75,7 @@ export async function PartnerPortal({ coachId }: { coachId: string }) {
                     {c.publishedOn ? ` · ${c.publishedOn}` : ''}
                   </span>
                   {c.feedback && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{c.feedback}</p>}
+                  {c.status === 'needs_correction' && <p className="mt-1 text-xs text-muted-foreground">{t('Fix it, then submit the same link again.')}</p>}
                 </div>
                 <span className="shrink-0 text-xs">{t(CONTENT_STATUS[c.status] ?? c.status)}</span>
               </div>

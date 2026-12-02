@@ -14,10 +14,11 @@ import {
   type ContentRequirement,
   type PartnerSocials,
 } from '../db/schema'
-import { getCurrentCoachId, getCurrentRep, getSession, requireCapability } from '../auth'
+import { getCurrentCoachId, getCurrentRep, getSession, hasCapability, requireCapability } from '../auth'
 import { logAudit } from '../audit'
 import { getT } from '../i18n/server'
 import { normaliseContentUrl, partnerRows, PLATFORMS } from '../partners/core'
+import { REWARD_STATUS } from '../partners/labels'
 import { draftPartnerMessage, MESSAGE_KINDS, type MessageKind } from '../partners/ai'
 import { opsAiAvailable } from '../ops/assistant-access'
 
@@ -105,6 +106,13 @@ export async function savePartnerProfile(coachId: string, input: ProfileInput): 
   if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
   const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId) })
   if (!coach) return { ok: false, error: t('Partner not found.') }
+  // Check the commission first so a bad amount never half-saves the profile.
+  // Changing it needs payouts access: it decides what the shop pays out.
+  const dollars = (input.commissionDollars ?? '').trim()
+  const cents = dollars === '' ? null : Math.round(Number(dollars) * 100)
+  if (cents !== null && (!Number.isFinite(cents) || cents < 0 || cents > 100_000)) return { ok: false, error: t('Commission must be between $0 and $1,000.') }
+  const commissionChanged = cents !== (coach.commissionCents ?? null)
+  if (commissionChanged && !(await hasCapability('payouts'))) return { ok: false, error: t('Only someone with payouts access can change the commission.') }
   await ensureProfile(coachId)
   const before = await db.query.partnerProfiles.findFirst({ where: eq(partnerProfiles.coachId, coachId) })
 
@@ -127,7 +135,8 @@ export async function savePartnerProfile(coachId: string, input: ProfileInput): 
     managerRepId: input.managerRepId || null,
     socials,
     linkInBioStatus: input.linkInBioStatus && LINK_STATUSES.includes(input.linkInBioStatus) ? input.linkInBioStatus : before?.linkInBioStatus ?? 'not_required',
-    linkInBioCheckedAt: input.linkInBioStatus && input.linkInBioStatus !== before?.linkInBioStatus ? new Date() : before?.linkInBioCheckedAt ?? null,
+    // Any save that sets a link-in-bio status counts as a fresh check.
+    linkInBioCheckedAt: input.linkInBioStatus && LINK_STATUSES.includes(input.linkInBioStatus) && input.linkInBioStatus !== 'not_required' ? new Date() : before?.linkInBioCheckedAt ?? null,
     linkInBioSource: clip(input.linkInBioSource, 300),
     requirements: reqs,
     rewardEligible: !!input.rewardEligible,
@@ -143,10 +152,7 @@ export async function savePartnerProfile(coachId: string, input: ProfileInput): 
   await db.update(partnerProfiles).set(values).where(eq(partnerProfiles.coachId, coachId))
 
   // Commission per sale lives on the coach row (it drives real commissions).
-  const dollars = (input.commissionDollars ?? '').trim()
-  const cents = dollars === '' ? null : Math.round(Number(dollars) * 100)
-  if (cents !== null && (!Number.isFinite(cents) || cents < 0 || cents > 100_000)) return { ok: false, error: t('Commission must be between $0 and $1,000.') }
-  if (cents !== (coach.commissionCents ?? null)) {
+  if (commissionChanged) {
     await db.update(coaches).set({ commissionCents: cents }).where(eq(coaches.id, coachId))
     await note(coachId, 'contract', `Commission per sale changed from ${coach.commissionCents == null ? '$100 (default)' : `$${(coach.commissionCents / 100).toFixed(2)}`} to ${cents == null ? '$100 (default)' : `$${(cents / 100).toFixed(2)}`}. Applies to new sales.`, who.name)
     await logAudit({ action: 'partner.commission', entity: 'coach', entityRef: coach.promoCode ?? coach.name, summary: `Commission per sale set to ${cents == null ? 'default' : `$${(cents / 100).toFixed(2)}`}` })
@@ -200,7 +206,27 @@ async function addContent(coachId: string, input: { url: string; platform?: stri
     })
     .onConflictDoNothing()
     .returning({ id: partnerContent.id })
-  if (!row) return { ok: false, error: t('This video has already been submitted.') }
+  if (!row) {
+    // The same link was sent back for correction: let it go back for review
+    // instead of being refused as a duplicate.
+    const existing = await db.query.partnerContent.findFirst({ where: eq(partnerContent.urlKey, n.key) })
+    if (existing && existing.coachId === coachId && existing.status === 'needs_correction') {
+      await db
+        .update(partnerContent)
+        .set({
+          url: n.url,
+          status: by === 'staff' ? 'approved' : 'submitted',
+          publishedOn: dateOrNull(input.publishedOn) ?? existing.publishedOn,
+          ...(input.campaign !== undefined ? { campaign: clip(input.campaign, 120) } : {}),
+          reviewedBy: by === 'staff' ? author : null,
+          reviewedAt: by === 'staff' ? new Date() : null,
+        })
+        .where(eq(partnerContent.id, existing.id))
+      done(coachId)
+      return { ok: true, message: t('Sent back for review.'), id: existing.id }
+    }
+    return { ok: false, error: t('This video has already been submitted.') }
+  }
   done(coachId)
   return { ok: true, message: by === 'staff' ? t('Added and approved.') : t('Submitted. The team will review it.'), id: row.id }
 }
@@ -241,13 +267,39 @@ export async function reviewContent(ids: string[], decision: 'approved' | 'rejec
 
 // ---------------------------------------------------------------- rewards
 
-/** Approve, reject, or move a monthly reward along. One reward per partner per month. */
-export async function setReward(coachId: string, month: string, status: 'approved' | 'rejected' | 'issued' | 'redeemed', details?: { package?: string; costDollars?: string; notes?: string }): Promise<Result> {
+/** Which reward status can follow which. Nothing moves backwards once issued. */
+const REWARD_NEXT: Record<string, string[]> = {
+  none: ['recommended', 'approved', 'rejected'],
+  eligible: ['recommended', 'approved', 'rejected'],
+  recommended: ['approved', 'rejected'],
+  approved: ['issued', 'rejected'],
+  rejected: ['recommended', 'approved'],
+  issued: ['redeemed'],
+  redeemed: [],
+  expired: [],
+}
+
+/**
+ * Recommend, approve, reject, or move a monthly reward along. One reward per
+ * partner per month. Managers can recommend; approving, issuing and rejecting
+ * need payouts access (the owner or an admin). Approval is only possible once
+ * the partner really met that month's target.
+ */
+export async function setReward(coachId: string, month: string, status: 'recommended' | 'approved' | 'rejected' | 'issued' | 'redeemed', details?: { package?: string; costDollars?: string; notes?: string }): Promise<Result> {
   const t = await getT()
   const who = await staff()
   if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
-  if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: t('Unknown month.') }
-  if (!['approved', 'rejected', 'issued', 'redeemed'].includes(status)) return { ok: false, error: t('Unknown status.') }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: t('Unknown month.') }
+  if (!['recommended', 'approved', 'rejected', 'issued', 'redeemed'].includes(status)) return { ok: false, error: t('Unknown status.') }
+  if (status !== 'recommended' && !(await hasCapability('payouts'))) return { ok: false, error: t('A manager can recommend a reward. The owner or an admin approves it.') }
+  const current = await db.query.partnerRewards.findFirst({ where: (r, { and }) => and(eq(r.coachId, coachId), eq(r.month, month)) })
+  if (!(REWARD_NEXT[current?.status ?? 'none'] ?? []).includes(status)) return { ok: false, error: t('This reward is already {status}.', { status: t(REWARD_STATUS[current?.status ?? ''] ?? current?.status ?? '').toLowerCase() }) }
+  if (status === 'approved' || status === 'recommended') {
+    const row = (await partnerRows(month)).find((r) => r.id === coachId)
+    if (!row) return { ok: false, error: t('Partner not found.') }
+    if (!row.rewardEligible) return { ok: false, error: t('This partner is not set up for monthly rewards.') }
+    if (!row.requirement || row.contentThisMonth < row.requirement) return { ok: false, error: t('Target not reached yet') }
+  }
   const cost = details?.costDollars?.trim() ? Math.round(Number(details.costDollars) * 100) : null
   const now = new Date()
   const set = {
@@ -313,6 +365,7 @@ export async function setPartnerTaskStatus(id: string, status: 'todo' | 'in_prog
   const t = await getT()
   const who = await staff()
   if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
+  if (!['todo', 'in_progress', 'waiting', 'done'].includes(status)) return { ok: false, error: t('Unknown status.') }
   const [row] = await db
     .update(partnerTasks)
     .set({ status, completedAt: status === 'done' ? new Date() : null })
@@ -402,13 +455,15 @@ export async function draftMessageForPartner(coachId: string, kind: string): Pro
   const rows = await partnerRows()
   const r = rows.find((x) => x.id === coachId)
   if (!r) return { ok: false, error: t('Partner not found.') }
+  const canSeeMoney = await hasCapability('payouts')
   const facts = [
     `Name: ${r.name}`,
     `Promo code: ${r.promoCode ?? 'none'}`,
-    `Commission per sale: $${(r.commissionPerSaleCents / 100).toFixed(0)}`,
+    canSeeMoney ? `Commission per sale: $${(r.commissionPerSaleCents / 100).toFixed(0)}` : '',
     `Sales this month: ${r.salesThisMonth}; all time: ${r.salesAllTime}`,
     r.requirement ? `Monthly content target: ${r.requirement}; approved this month: ${r.contentThisMonth}` : 'No monthly content target',
-    `Commission ready to pay: $${(r.readyCents / 100).toFixed(2)}; in the 7-day hold: $${(r.holdCents / 100).toFixed(2)}; paid so far: $${(r.paidCents / 100).toFixed(2)}`,
+    // Money only for people allowed to see it (the draft is shown to them).
+    canSeeMoney ? `Commission ready to pay: $${(r.readyCents / 100).toFixed(2)}; in the 7-day hold: $${(r.holdCents / 100).toFixed(2)}; paid so far: $${(r.paidCents / 100).toFixed(2)}` : 'Commission amounts: not shown to you, do not mention amounts',
     r.lastContentAt ? `Last video submitted: ${r.lastContentAt.toISOString().slice(0, 10)}` : 'No videos submitted yet',
     r.rewardEligible ? 'Gets a free monthly package when the content target is met (after approval)' : '',
   ].filter(Boolean)

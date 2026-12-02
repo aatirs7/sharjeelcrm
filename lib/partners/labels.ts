@@ -37,6 +37,7 @@ export const CONTENT_STATUS: Record<string, string> = {
 
 export const REWARD_STATUS: Record<string, string> = {
   eligible: 'Eligible',
+  recommended: 'Recommended',
   approved: 'Approved',
   issued: 'Issued',
   redeemed: 'Redeemed',

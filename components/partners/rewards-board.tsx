@@ -24,12 +24,12 @@ export interface RewardRow {
  * appear. Meeting the target makes a reward possible; a person approves it.
  * One reward per partner per month (the database refuses a second).
  */
-export function RewardsBoard({ month, rows }: { month: string; rows: RewardRow[] }) {
+export function RewardsBoard({ month, months, rows, canApprove }: { month: string; months: string[]; rows: RewardRow[]; canApprove: boolean }) {
   const t = useT()
   const router = useRouter()
   const [pkg, setPkg] = useState<Record<string, string>>({})
   const [pending, start] = useTransition()
-  const act = (r: RewardRow, status: 'approved' | 'rejected' | 'issued' | 'redeemed') =>
+  const act = (r: RewardRow, status: 'recommended' | 'approved' | 'rejected' | 'issued' | 'redeemed') =>
     start(async () => {
       const res = await setReward(r.partnerId, month, status, { package: pkg[r.partnerId] ?? r.package ?? undefined })
       if (res.ok) toast.success(res.message ?? t('Saved.'))
@@ -37,15 +37,28 @@ export function RewardsBoard({ month, rows }: { month: string; rows: RewardRow[]
       router.refresh()
     })
 
+  const picker = (
+    <div className="flex items-center justify-center gap-1">
+      {months.map((m) => (
+        <Link key={m} href={`/partners?tab=rewards&month=${m}`} className={m === month ? 'rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground' : 'rounded-md px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground'}>
+          {m}
+        </Link>
+      ))}
+    </div>
+  )
   if (!rows.length) {
     return (
-      <p className="mx-auto max-w-xl rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-        {t('No partners get a monthly reward yet. Turn it on in a partner profile, with their content target.')}
-      </p>
+      <div className="space-y-3">
+        {picker}
+        <p className="mx-auto max-w-xl rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
+          {t('No partners get a monthly reward yet. Turn it on in a partner profile, with their content target.')}
+        </p>
+      </div>
     )
   }
   return (
     <div className="mx-auto max-w-4xl space-y-3">
+      {picker}
       <p className="text-center text-sm text-muted-foreground">{t('Rewards for {month}. A partner becomes eligible once their approved videos reach their monthly target.', { month })}</p>
       <div className="divide-y rounded-xl border bg-card">
         {rows.map((r) => {
@@ -65,7 +78,12 @@ export function RewardsBoard({ month, rows }: { month: string; rows: RewardRow[]
                 </div>
               </div>
               <span className="text-sm">{r.status ? t(REWARD_STATUS[r.status] ?? r.status) : met ? t('Eligible') : t('In progress')}</span>
-              {(!r.status || r.status === 'eligible') && (
+              {!canApprove && (!r.status || r.status === 'eligible' || r.status === 'rejected') && (
+                <Button size="sm" disabled={pending || !met} onClick={() => act(r, 'recommended')} title={met ? '' : t('Target not reached yet')}>
+                  {t('Recommend')}
+                </Button>
+              )}
+              {canApprove && (!r.status || r.status === 'eligible' || r.status === 'recommended' || r.status === 'rejected') && (
                 <>
                   <input
                     value={pkg[r.partnerId] ?? r.package ?? ''}
@@ -77,17 +95,19 @@ export function RewardsBoard({ month, rows }: { month: string; rows: RewardRow[]
                   <Button size="sm" disabled={pending || !met} onClick={() => act(r, 'approved')} title={met ? '' : t('Target not reached yet')}>
                     {t('Approve')}
                   </Button>
-                  <Button size="sm" variant="outline" disabled={pending} onClick={() => act(r, 'rejected')}>
-                    {t('Reject')}
-                  </Button>
+                  {r.status !== 'rejected' && (
+                    <Button size="sm" variant="outline" disabled={pending} onClick={() => act(r, 'rejected')}>
+                      {t('Reject')}
+                    </Button>
+                  )}
                 </>
               )}
-              {r.status === 'approved' && (
+              {canApprove && r.status === 'approved' && (
                 <Button size="sm" variant="outline" disabled={pending} onClick={() => act(r, 'issued')}>
                   {t('Mark issued')}
                 </Button>
               )}
-              {r.status === 'issued' && (
+              {canApprove && r.status === 'issued' && (
                 <Button size="sm" variant="outline" disabled={pending} onClick={() => act(r, 'redeemed')}>
                   {t('Mark redeemed')}
                 </Button>

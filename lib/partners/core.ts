@@ -93,6 +93,32 @@ export function normaliseContentUrl(raw: string): { ok: true; url: string; key: 
 export const requirementTotal = (reqs: ContentRequirement[] | null | undefined) =>
   (reqs ?? []).reduce((s, r) => s + (Number(r.count) || 0), 0)
 
+/**
+ * Approved videos that count toward the monthly target. Each platform only
+ * counts up to its own number, so 6 TikToks against "5 TikTok + 1 LIVE" is
+ * 5 of 6, not 6 of 6. With no target, every approved video counts.
+ */
+export function creditedCount(reqs: ContentRequirement[] | null | undefined, approvedByPlatform: Record<string, number>): number {
+  const list = reqs ?? []
+  if (!list.length) return Object.values(approvedByPlatform).reduce((a, b) => a + b, 0)
+  const left = { ...approvedByPlatform }
+  let credited = 0
+  for (const r of list) {
+    const want = Number(r.count) || 0
+    const got = Math.min(want, left[r.platform] ?? 0)
+    left[r.platform] = (left[r.platform] ?? 0) - got
+    credited += got
+  }
+  return credited
+}
+
+/**
+ * The moment a video counts from: its published day at noon New York time
+ * (so a video dated the 1st is never pushed into the previous month), or
+ * when it was submitted if no date was given.
+ */
+export const contentMoment = sql`coalesce((${partnerContent.publishedOn} + time '12:00') at time zone 'America/New_York', ${partnerContent.createdAt})`
+
 export interface PartnerRow {
   id: string
   name: string
@@ -104,7 +130,7 @@ export interface PartnerRow {
   hasLogin: boolean
   hasProfile: boolean
   requirement: number
-  contentThisMonth: number // approved
+  contentThisMonth: number // approved this month that count toward the target (see creditedCount)
   contentPending: number
   lastContentAt: Date | null
   salesThisMonth: number
@@ -128,18 +154,23 @@ export interface PartnerRow {
 /** Every partner with the numbers the hub shows, in a handful of grouped queries. */
 export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
   const { start, end } = monthRange(month)
-  const [cs, profiles, contentAgg, salesM, salesAll, refs, comm, reqs, rewards] = await Promise.all([
+  const [cs, profiles, contentAgg, approvedByPlatform, salesM, salesAll, refs, comm, reqs, rewards] = await Promise.all([
     db.select().from(coaches),
     db.select().from(partnerProfiles),
     db
       .select({
         coachId: partnerContent.coachId,
-        approvedMonth: sql<number>`count(*) filter (where ${partnerContent.status} = 'approved' and coalesce(${partnerContent.publishedOn}::timestamptz, ${partnerContent.createdAt}) >= ${start} and coalesce(${partnerContent.publishedOn}::timestamptz, ${partnerContent.createdAt}) < ${end})::int`,
         pending: sql<number>`count(*) filter (where ${partnerContent.status} = 'submitted')::int`,
-        last: sql<Date | null>`max(${partnerContent.createdAt})`,
+        // Rejected links don't count as activity.
+        last: sql<Date | null>`max(${partnerContent.createdAt}) filter (where ${partnerContent.status} <> 'rejected')`,
       })
       .from(partnerContent)
       .groupBy(partnerContent.coachId),
+    db
+      .select({ coachId: partnerContent.coachId, platform: partnerContent.platform, n: sql<number>`count(*)::int` })
+      .from(partnerContent)
+      .where(and(eq(partnerContent.status, 'approved'), sql`${contentMoment} >= ${start}`, sql`${contentMoment} < ${end}`))
+      .groupBy(partnerContent.coachId, partnerContent.platform),
     db
       .select({ coachId: orders.sourceCoachId, n: sql<number>`count(*)::int` })
       .from(orders)
@@ -177,6 +208,8 @@ export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
   const cm = by(comm)
   const rq = by(reqs)
   const rw = new Map(rewards.map((r) => [r.coachId, r]))
+  const plat = new Map<string, Record<string, number>>()
+  for (const a of approvedByPlatform) plat.set(a.coachId, { ...(plat.get(a.coachId) ?? {}), [a.platform]: a.n })
   return cs.map((c) => {
     const p = prof.get(c.id)
     const ct = content.get(c.id)
@@ -193,7 +226,7 @@ export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
       hasLogin: !!c.loginCodeHash || !!c.discordUserId,
       hasProfile: !!p,
       requirement: requirementTotal(p?.requirements),
-      contentThisMonth: ct?.approvedMonth ?? 0,
+      contentThisMonth: creditedCount(p?.requirements, plat.get(c.id) ?? {}),
       contentPending: ct?.pending ?? 0,
       lastContentAt: ct?.last ? new Date(ct.last) : null,
       salesThisMonth: sm.get(c.id)?.n ?? 0,

@@ -1179,4 +1179,12 @@ export const RU: Record<string, string> = {
   "Open Partner Hub": "Открыть Партнёрский центр",
   "Videos and monthly rewards": "Видео и ежемесячные награды",
   "Track the videos each partner posts against their monthly target. Your team approves or rejects each link, duplicates are caught automatically, and partners who hit their target show up for a reward.": "Отслеживайте видео каждого партнёра по месячному плану. Ваша команда одобряет или отклоняет каждую ссылку, дубликаты отлавливаются автоматически, а партнёры, выполнившие план, попадают в список на награду.",
+  "Only someone with payouts access can change the commission.": "Менять комиссию может только сотрудник с доступом к выплатам.",
+  "A manager can recommend a reward. The owner or an admin approves it.": "Менеджер может только рекомендовать награду. Одобряет владелец или администратор.",
+  "This reward is already {status}.": "Эта награда уже: {status}.",
+  "This partner is not set up for monthly rewards.": "Этому партнёру не настроены ежемесячные награды.",
+  "Recommended": "Рекомендована",
+  "Recommend": "Рекомендовать",
+  "Sent back for review.": "Снова отправлено на проверку.",
+  "Fix it, then submit the same link again.": "Исправьте и отправьте ту же ссылку ещё раз.",
 }
