@@ -15,7 +15,7 @@ import { signOut } from "@/lib/actions/auth";
 import { can, type Capability, type Role } from "@/lib/permissions";
 
 type NavGroup = "main" | "money" | "partners" | "more";
-type NavItem = { href: string; label: string; cap: Capability; personal?: boolean; group: NavGroup; hint?: string };
+type NavItem = { href: string; label: string; cap: Capability; personal?: boolean; group: NavGroup; hint?: string; soon?: boolean };
 
 // The everyday pages sit in the bar; the rest live in three small menus, so
 // the whole nav fits on one line without scrolling.
@@ -30,6 +30,7 @@ const STAFF_NAV: NavItem[] = [
   { href: "/analytics", label: "analytics", cap: "financials", group: "money", hint: "Trends, conversion and top products" },
   { href: "/payouts", label: "payouts", cap: "payouts", group: "money", hint: "Pay coaches what they earned" },
   { href: "/partners", label: "partner hub", cap: "partners", group: "partners", hint: "Every partner, videos, rewards, contracts" },
+  { href: "/outreach", label: "outreach", cap: "partners", group: "partners", hint: "Find new partners. Under construction", soon: true },
   { href: "/coaches", label: "coaches", cap: "coaches", group: "partners", hint: "Promo codes, logins, commission" },
   { href: "/content", label: "content", cap: "coaches", group: "partners", hint: "Coach posts and how they performed" },
   { href: "/leaderboard", label: "leaderboard", cap: "leaderboard", group: "partners", hint: "Top coaches by buyers" },
@@ -118,7 +119,10 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
                         render={<Link href={item.href} />}
                         className={cn("flex flex-col items-start gap-0.5 py-2", isActive(pathname, item.href) && "bg-muted text-foreground")}
                       >
-                        <span className="text-sm font-medium capitalize">{t(item.label)}</span>
+                        <span className="flex items-center gap-2 text-sm font-medium capitalize">
+                          {t(item.label)}
+                          {item.soon && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">{t("soon")}</span>}
+                        </span>
                         {item.hint && <span className="text-xs leading-snug text-muted-foreground">{t(item.hint)}</span>}
                       </DropdownMenuItem>
                     ))}
