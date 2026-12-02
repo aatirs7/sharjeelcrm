@@ -76,67 +76,76 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
   // The PIN screen stands alone — no nav behind the lock.
   if (pathname === "/login") return null;
 
+  // Everyday links and the three menus, split either side of Ask.
+  const ask = NAV.find((n) => n.href === "/search");
+  const entries: React.ReactNode[] = NAV.filter((n) => n.group === "main" && n.href !== "/search").map((item) => (
+    <NavLink key={item.href} item={item} label={t(item.label)} active={isActive(pathname, item.href)} />
+  ));
+  for (const m of MENUS) {
+    const items = NAV.filter((n) => n.group === m.group);
+    if (!items.length) continue;
+    const current = items.some((n) => isActive(pathname, n.href));
+    entries.push(
+      <DropdownMenu key={m.group}>
+        <DropdownMenuTrigger
+          className={cn(
+            "flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-[14px] font-medium capitalize outline-none transition-colors xl:px-3 xl:text-[15px]",
+            current ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {t(m.label)}
+          <ChevronDown className="size-3.5 opacity-70" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-72">
+          {items.map((item) => (
+            <DropdownMenuItem
+              key={item.href}
+              render={<Link href={item.href} />}
+              className={cn("flex flex-col items-start gap-0.5 py-2", isActive(pathname, item.href) && "bg-muted text-foreground")}
+            >
+              <span className="flex items-center gap-2 text-sm font-medium capitalize">
+                {t(item.label)}
+                {item.soon && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">{t("soon")}</span>}
+              </span>
+              {item.hint && <span className="text-xs leading-snug text-muted-foreground">{t(item.hint)}</span>}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+  // Page links on the left of Ask, the three menus on its right (the controls sit there too).
+  const half = NAV.filter((n) => n.group === "main" && n.href !== "/search").length
+  const left = entries.slice(0, half)
+  const right = entries.slice(half)
+
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/70 backdrop-blur-xl">
-      <div className="mx-auto grid h-16 max-w-[84rem] grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-5 px-5">
+      <div className="mx-auto grid h-16 max-w-[84rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-5 2xl:max-w-[112rem]">
+        {/* left: wordmark, then the first half of the links ending next to Ask */}
+        <div className="flex min-w-0 items-center gap-4">
         {/* wordmark */}
         <Link href="/" className="group flex items-center gap-2.5 justify-self-start whitespace-nowrap">
           {/* The shop's logo, from its Discord server icon. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-foreground/10" />
           <span className="flex items-baseline gap-2">
-            <span className="font-heading text-lg font-semibold tracking-tight">ShahACCS CRM</span>
+            <span className="font-heading text-lg font-semibold tracking-tight xl:hidden min-[1760px]:inline">ShahACCS CRM</span>
           </span>
         </Link>
+          <nav className="ml-auto hidden items-center gap-0.5 whitespace-nowrap xl:flex" aria-label="Main">{left}</nav>
+        </div>
 
-        {/* desktop nav: one line, everyday pages plus three small menus */}
-        <nav className="hidden items-center justify-center gap-0.5 whitespace-nowrap lg:flex" aria-label="Main">
-          {(() => {
-            // Everyday links and the three menus, with Ask as a special button in the middle.
-            const ask = NAV.find((n) => n.href === "/search");
-            const entries: React.ReactNode[] = NAV.filter((n) => n.group === "main" && n.href !== "/search").map((item) => (
-              <NavLink key={item.href} item={item} label={t(item.label)} active={isActive(pathname, item.href)} />
-            ));
-            for (const m of MENUS) {
-              const items = NAV.filter((n) => n.group === m.group);
-              if (!items.length) continue;
-              const current = items.some((n) => isActive(pathname, n.href));
-              entries.push(
-                <DropdownMenu key={m.group}>
-                  <DropdownMenuTrigger
-                    className={cn(
-                      "flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-2 text-[14px] font-medium capitalize outline-none transition-colors xl:px-3 xl:text-[15px]",
-                      current ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {t(m.label)}
-                    <ChevronDown className="size-3.5 opacity-70" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-72">
-                    {items.map((item) => (
-                      <DropdownMenuItem
-                        key={item.href}
-                        render={<Link href={item.href} />}
-                        className={cn("flex flex-col items-start gap-0.5 py-2", isActive(pathname, item.href) && "bg-muted text-foreground")}
-                      >
-                        <span className="flex items-center gap-2 text-sm font-medium capitalize">
-                          {t(item.label)}
-                          {item.soon && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">{t("soon")}</span>}
-                        </span>
-                        {item.hint && <span className="text-xs leading-snug text-muted-foreground">{t(item.hint)}</span>}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              );
-            }
-            if (ask) entries.splice(Math.floor(entries.length / 2), 0, <AskButton key="ask" label={t(ask.label)} active={isActive(pathname, ask.href)} />);
-            return entries;
-          })()}
-        </nav>
+        {/* centre: Ask, at the exact middle of the page */}
+        <div className="hidden px-3 xl:block">{ask && <AskButton label={t(ask.label)} active={isActive(pathname, ask.href)} />}</div>
+
+        {/* right: the other half of the links, then the controls */}
+        <div className="col-start-3 flex min-w-0 items-center gap-2 2xl:gap-4">
+          <nav className="hidden items-center gap-0.5 whitespace-nowrap xl:flex" aria-label="More">{right}</nav>
+
 
         {/* right controls */}
-        <div className="col-start-3 flex items-center justify-self-end gap-2 whitespace-nowrap md:gap-3">
+        <div className="ml-auto flex items-center gap-1.5 whitespace-nowrap 2xl:gap-3">
           {(role === "admin" || role === "owner") && (
             <button
               type="button"
@@ -163,7 +172,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
           </form>
           {/* mobile menu toggle. Wrapper carries md:hidden so it wins by
               specificity over the button's base `grid` display utility. */}
-          <div className="lg:hidden">
+          <div className="xl:hidden">
             <button
               type="button"
               aria-label={open ? "Close menu" : "Open menu"}
@@ -175,11 +184,12 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
             </button>
           </div>
         </div>
+        </div>
       </div>
 
       {/* mobile menu panel (hidden at md+) */}
       {open && (
-        <nav className="border-t border-border/70 bg-background/95 px-3 py-2 backdrop-blur-xl lg:hidden">
+        <nav className="border-t border-border/70 bg-background/95 px-3 py-2 backdrop-blur-xl xl:hidden">
           {NAV.map((item) => {
             const active = isActive(pathname, item.href);
             return (
@@ -226,11 +236,11 @@ function AskButton({ label, active }: { label: string; active: boolean }) {
       href="/search"
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative mx-1 flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-primary to-primary/75 px-4 py-2 text-[15px] font-semibold capitalize text-primary-foreground shadow-md shadow-primary/25 transition-all hover:-translate-y-px hover:shadow-lg hover:shadow-primary/35",
+        "group relative flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gradient-to-r from-primary to-primary/75 min-w-[9.5rem] px-7 py-2 text-[15px] font-semibold capitalize text-primary-foreground shadow-md shadow-primary/25 transition-all hover:-translate-y-px hover:shadow-lg hover:shadow-primary/35",
         active && "ring-2 ring-primary/40 ring-offset-2 ring-offset-background"
       )}
     >
-      <span className="pointer-events-none absolute inset-0 animate-pulse rounded-full bg-primary/30 blur-md" aria-hidden />
+      <span className="pointer-events-none absolute inset-0 animate-pulse rounded-xl bg-primary/30 blur-md" aria-hidden />
       <Sparkles className="relative size-4 transition-transform group-hover:rotate-12" />
       <span className="relative">{label}</span>
     </Link>
