@@ -3,7 +3,7 @@
 import { RichAnswer, type AnswerLinks } from './rich-answer'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowUp, Bot, RotateCcw, X } from 'lucide-react'
+import { ArrowUp, Bot, RotateCcw, X, Sparkles } from 'lucide-react'
 import { askTheCrm } from '@/lib/actions/ops'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n/client'
@@ -86,27 +86,39 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={open ? tr('Close the assistant') : tr('Ask the CRM assistant')}
-        className={cn(
-          'fixed bottom-5 right-5 z-50 grid size-13 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background transition hover:scale-105 active:scale-95',
-          open && 'rotate-90',
+      <div className="fixed bottom-10 right-8 z-50 flex items-center gap-3">
+        {!open && (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="hidden rounded-full border bg-popover px-4 py-2 text-sm font-semibold shadow-lg transition hover:-translate-y-0.5 sm:block"
+          >
+            {tr('Ask AI')}
+          </button>
         )}
-      >
-        {open ? <X className="size-5" /> : <Bot className="size-6" />}
-      </button>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? tr('Close the assistant') : tr('Ask the CRM assistant')}
+          className={cn(
+            'relative grid size-16 place-items-center rounded-full bg-gradient-to-br from-primary to-primary/75 text-primary-foreground shadow-xl shadow-primary/40 ring-4 ring-background transition hover:scale-105 active:scale-95',
+            open && 'rotate-90',
+          )}
+        >
+          {!open && <span className="absolute inset-0 animate-ping rounded-full bg-primary/30 [animation-duration:2.5s]" aria-hidden />}
+          {open ? <X className="relative size-6" /> : <Bot className="relative size-7" />}
+        </button>
+      </div>
 
       {open && (
         <div
           role="dialog"
           aria-label={tr('CRM assistant')}
-          className="fixed bottom-22 right-5 z-50 flex h-[min(36rem,calc(100dvh-8rem))] w-[min(25rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in-0 slide-in-from-bottom-3"
+          className="fixed bottom-30 right-8 z-50 flex h-[min(38rem,calc(100dvh-10rem))] w-[min(26rem,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in-0 slide-in-from-bottom-3"
         >
-          <div className="flex items-center gap-3 border-b px-4 py-3">
-            <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-primary">
-              <Bot className="size-4" />
+          <div className="flex items-center gap-3 border-b bg-gradient-to-r from-primary/10 to-transparent px-4 py-3">
+            <span className="grid size-9 place-items-center rounded-full bg-primary text-primary-foreground">
+              <Bot className="size-4.5" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold">{tr('CRM assistant')}</div>
@@ -131,17 +143,23 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
                 {tr('The assistant needs a Claude API key. The owner can add one under Settings, Operations.')}
               </p>
             ) : turns.length === 0 && !asking ? (
-              <div className="space-y-3 pt-2">
-                <p className="text-sm text-muted-foreground">
-                  {tr('Ask me anything about your deals, orders, tickets, customers, coaches or payouts. I only answer from what is in the CRM.')}
-                </p>
-                <div className="flex flex-col gap-1.5">
+              <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
+                <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+                  <Sparkles className="size-7" />
+                </span>
+                <div className="space-y-1.5">
+                  <div className="font-heading text-xl font-semibold">{tr('Ask me anything')}</div>
+                  <p className="mx-auto max-w-[19rem] text-sm text-muted-foreground">
+                    {tr('Deals, orders, tickets, customers, coaches or payouts. I only answer from what is in the CRM.')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
                   {STARTERS.map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => send(tr(s))}
-                      className="rounded-lg border bg-card/60 px-3 py-2 text-left text-sm transition hover:border-foreground/20"
+                      className="rounded-full border bg-card px-3.5 py-1.5 text-sm transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
                     >
                       {tr(s)}
                     </button>
@@ -201,13 +219,13 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
               disabled={!aiOn}
               placeholder={aiOn ? tr('Ask a question…') : tr('Not set up yet')}
               aria-label={tr('Your question')}
-              className="max-h-28 min-h-10 flex-1 resize-none rounded-xl border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary/50"
+              className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border bg-background px-4 py-3 text-sm outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
             />
             <button
               type="submit"
               disabled={!aiOn || pending || q.trim().length < 2}
               aria-label={tr('Send')}
-              className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition disabled:opacity-40"
+              className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground transition hover:bg-primary/90 disabled:opacity-40"
             >
               <ArrowUp className="size-4" />
             </button>
