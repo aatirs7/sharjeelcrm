@@ -7,6 +7,7 @@ import { and, desc, eq, gte, isNotNull, lt, sql } from 'drizzle-orm'
 import { db } from '../lib/db'
 import { coaches, commissions, customers, leads, opsItems, orders, products } from '../lib/db/schema'
 import { formatCents } from '../lib/money'
+import { nyMidnight, nyStartOf } from '../lib/dates'
 
 export type SCheck =
   | { type: 'contains'; any?: string[] }
@@ -24,19 +25,21 @@ export interface SCase {
 }
 
 const DAY = 86_400_000
-const ymd = (d: Date) => d.toISOString().slice(0, 10)
-const startUtc = (d: Date) => new Date(`${ymd(d)}T00:00:00.000Z`)
+// The shop's days are New York days (same as the CRM).
+const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d)
+const nyDay = (y: number, m: number, day: number) => nyMidnight(y, m, day)
 
 export async function buildShahmirCases(): Promise<SCase[]> {
   const out: SCase[] = []
   const add = (c: SCase) => out.push(c)
   const now = new Date()
-  const today = startUtc(now)
-  const yesterday = new Date(today.getTime() - DAY)
-  const week7 = new Date(today.getTime() - 6 * DAY)
-  const monday = new Date(today.getTime() - (((today.getUTCDay() + 6) % 7) * DAY))
-  const month = new Date(`${ymd(now).slice(0, 7)}-01T00:00:00.000Z`)
-  const lastMonth = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1))
+  const [y, m, d] = ymd(now).split('-').map(Number)
+  const today = nyStartOf('day', now)
+  const yesterday = nyDay(y, m, d - 1)
+  const week7 = nyDay(y, m, d - 6)
+  const monday = nyStartOf('week', now)
+  const month = nyStartOf('month', now)
+  const lastMonth = nyStartOf('month', new Date(month.getTime() - 1))
 
   const paidBetween = async (from: Date, to: Date) => {
     const [r] = await db

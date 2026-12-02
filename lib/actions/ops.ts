@@ -19,7 +19,7 @@ import { saveAnthropicKey } from '../ops/secret'
 import { askCrm, LOOKUP_LABELS } from '../ops/ask'
 import { assistantAvailable, opsAiAvailable } from '../ops/assistant-access'
 import { getLang, getT } from '../i18n/server'
-import { effectiveCan, type Role } from '../permissions'
+import { effectiveCan, effectiveCaps, type Role } from '../permissions'
 import { titleCase } from '../labels'
 
 /**
@@ -425,7 +425,7 @@ export async function askTheCrm(question: string, history: { q: string; a: strin
   const overrides = await getSetting('roleOverrides')
   const money = effectiveCan(who.role as Role, 'financials', overrides)
   const lang = await getLang()
-  const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [], 'assistant', lang)
+  const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [], 'assistant', lang, { caps: effectiveCaps(who.role as Role, overrides), role: who.role })
   await db.insert(opsEvents).values({ itemId: null, action: 'asked', actor: who.name, detail: { question: q.slice(0, 500), answer: res.answer.slice(0, 2000), ok: res.ok, lookups: res.lookups, usage: res.usage ?? null } })
   const links = res.ok ? await answerLinks(res.answer).catch(() => ({})) : {}
   return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => t(LOOKUP_LABELS[l] ?? l)), links }

@@ -19,6 +19,7 @@ import { coaches, commissions, customers, leads, opsItems, orders } from '../lib
 import { askCrm } from '../lib/ops/ask'
 import { getAnthropicKey } from '../lib/ops/secret'
 import { formatCents } from '../lib/money'
+import { nyMidnight } from '../lib/dates'
 import { recordUsage } from '../lib/ops/usage'
 import { buildShahmirCases } from './eval-shahmir'
 import { buildWideCases } from './eval-wide'
@@ -45,7 +46,12 @@ const args = process.argv.slice(2)
 const limit = Number(args[args.indexOf('--limit') + 1]) || Infinity
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null
 
-const ymd = (d: Date) => d.toISOString().slice(0, 10)
+const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d)
+const nyRange = (from: Date, to: Date) => {
+  const [a, b, c] = ymd(from).split('-').map(Number)
+  const [x, y, z] = ymd(to).split('-').map(Number)
+  return { f: nyMidnight(a, b, c), t: new Date(nyMidnight(x, y, z + 1).getTime() - 1) }
+}
 const pick = <T,>(arr: T[], n: number, seed = 7): T[] => {
   const a = arr.slice()
   let s = seed
@@ -108,8 +114,7 @@ async function buildCases(): Promise<Case[]> {
     ranges.push([new Date(end.getTime() - (len - 1) * 86_400_000), end])
   }
   for (const [from, to] of ranges) {
-    const f = new Date(`${ymd(from)}T00:00:00Z`)
-    const t = new Date(`${ymd(to)}T23:59:59.999Z`)
+    const { f, t } = nyRange(from, to)
     const [{ n, cents }] = await db
       .select({ n: sql<number>`count(*)::int`, cents: sql<number>`coalesce(sum(${orders.priceCents}),0)::int` })
       .from(orders)
@@ -128,7 +133,7 @@ async function buildCases(): Promise<Case[]> {
     const [{ n }] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(orders)
-      .where(and(eq(orders.sourceCoachId, c.id), eq(orders.paymentStatus, 'paid'), gte(orders.paidAt, new Date(`${ymd(since30)}T00:00:00Z`))))
+      .where(and(eq(orders.sourceCoachId, c.id), eq(orders.paymentStatus, 'paid'), gte(orders.paidAt, nyRange(since30, since30).f)))
     add({ cat: 'coach_sales', q: `How many sales did the promo code ${c.promoCode} bring in since ${ymd(since30)}?`, money: false, checks: [{ type: 'number', value: n }] })
     const comm = await db
       .select({ s: commissions.status, c: sql<number>`coalesce(sum(${commissions.amountCents}),0)::int` })
@@ -196,13 +201,13 @@ async function buildCases(): Promise<Case[]> {
   // ---- how-to
   const how = (q: string, rubric: string) => add({ cat: 'how_to', q, money: true, checks: [{ type: 'judge', rubric }] })
   how('How do I mark an order as delivered?', 'Points to Mark Completed in the Discord ticket, or the Orders page / Operations page mark delivered. Does not invent other buttons.')
-  how('How do I pay a coach?', 'Points to the Payouts page (Money menu). Mentions commissions become payable after the 7-day hold or approval.')
+  how('How do I pay a coach?', 'Points to the Payouts page (under the Money tab). Mentions commissions become payable after the 7-day hold or approval.')
   how('Where do I change the crypto wallet addresses?', 'Points to Settings (in the More menu), payments / crypto wallets section.')
   how('How do I add a new worker login?', 'Points to the Workers page (More menu).')
   how('Where can I see customers waiting for a reply?', 'Points to the Operations page.')
   how('How do I change a product price?', 'Points to the Products page (More menu).')
   how('Where do I see who referred a sale?', 'Points to the order or deal pages, coaches, or referral data; does not invent a page.')
-  how('How do I give a coach a login?', 'Points to the Coaches page (Partners menu) and generating a login code.')
+  how('How do I give a coach a login?', 'Points to the Coaches page (opened from the Partner Hub) and generating a login code.')
   how('Where are the AI reply drafts?', 'Points to the Operations page.')
   how('How do I record that a payment came in?', 'Mentions Mark Paid in the Discord ticket (or that card and crypto confirm automatically).')
 

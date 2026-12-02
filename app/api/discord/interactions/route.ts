@@ -202,11 +202,11 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ type: PONG })
   }
 
-  // Discord gives up after 3 seconds. If the work isn't done by ~2.3s, tell
+  // Discord gives up after 3 seconds. If the work isn't done by ~1.5s, tell
   // Discord we're on it (a deferred reply), finish in the background, then
   // fill in the real reply. Fast clicks behave exactly as before.
   const work = handleInteraction(interaction)
-  const quick = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), 2300))])
+  const quick = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), 1500))])
   if (quick) return quick
   const editsMessage = String(interaction.data?.custom_id ?? '').startsWith('tag:')
   after(async () => {
