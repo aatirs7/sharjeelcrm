@@ -4,6 +4,7 @@ import { getBotProfile } from '@/lib/discord'
 import { formatCents, FLAT_COMMISSION_CENTS } from '@/lib/money'
 import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader, SectionLabel } from '@/components/page-header'
+import { OpsSettingsForm } from '@/components/settings/ops-settings-form'
 import { RewardsForm, RepeatForm, BotAvatarForm, CryptoWalletsForm, CardLinksForm } from '@/components/settings/settings-forms'
 
 export const dynamic = 'force-dynamic'
@@ -18,6 +19,15 @@ export default async function SettingsPage() {
   return (
     <div className="space-y-8">
       <PageHeader marker="settings" title="Settings" meta="business rules" />
+
+      <div className="space-y-3" id="operations">
+        <SectionLabel>operations</SectionLabel>
+        <Card>
+          <CardContent className="py-5">
+            <OpsSettingsForm ops={s.ops} keySaved={!!s.opsAnthropicKey} envKey={!!process.env.ANTHROPIC_API_KEY?.trim()} />
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="space-y-3">
         <SectionLabel>commission</SectionLabel>

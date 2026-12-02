@@ -8,8 +8,8 @@ import { requireRep } from '../auth'
 import { computeOrderMoney, commissionForSale } from '../money'
 import { syncOrderCommission } from '../commissions'
 import { logAudit } from '../audit'
+import { markOrderDelivered } from '../deal'
 import {
-  createDeliveryFollowupTasks,
   autoCompleteProofTask,
   autoCompleteBuyerConfirmTask,
   recomputeCoachRollups,
@@ -20,7 +20,6 @@ type OrderStatusValue = (typeof orderStatus.enumValues)[number]
 type PaymentStatusValue = (typeof paymentStatus.enumValues)[number]
 type PaymentMethodValue = (typeof paymentMethod.enumValues)[number]
 
-const DAY = 86_400_000
 
 function revalidateOrder(id: string) {
   revalidatePath('/orders')
@@ -141,24 +140,11 @@ export async function setOrderStatus(
  * status = delivered. Then fires rule 5 (proof + buyer-confirmation tasks).
  */
 export async function markDelivered(id: string): Promise<void> {
-  await requireRep()
-  const order = await db.query.orders.findFirst({ where: eq(orders.id, id) })
-  if (!order) throw new Error('Order not found')
-
-  const deliveredAt = new Date()
-  const warrantyEnd = new Date(deliveredAt.getTime() + order.warrantyDays * DAY)
-
-  await db
-    .update(orders)
-    .set({
-      deliveredAt,
-      deliveryStatus: 'delivered',
-      warrantyStart: deliveredAt,
-      warrantyEnd,
-      status: 'delivered',
-    })
-    .where(eq(orders.id, id))
-  await createDeliveryFollowupTasks(id) // rule 5
+  const rep = await requireRep()
+  // Shared with Discord's Mark Completed and Operations: also closes the deal
+  // and ticks off the delivery task, so the order stops showing as owed.
+  const res = await markOrderDelivered(id, { followups: true, actor: rep.displayName ?? rep.id })
+  if (!res.ok) throw new Error(res.error)
   revalidateOrder(id)
   revalidatePath('/')
 }

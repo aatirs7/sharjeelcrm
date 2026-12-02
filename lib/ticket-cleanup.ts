@@ -13,6 +13,7 @@ import {
   type TicketMessage,
 } from '@/lib/discord'
 import { postAdminNotify } from '@/lib/discord-posts'
+import { getSetting } from '@/lib/settings'
 import { crmBaseUrl } from '@/lib/app-url'
 
 /**
@@ -176,6 +177,7 @@ export async function closeIdleTickets(cap: number) {
 
   let warned = 0
   let staffPinged = 0
+  const opsAlertsOn = (await getSetting('ops')).alertsEnabled
   toWarn.sort((a, b) => lastActive(a) - lastActive(b))
   for (const c of toWarn.slice(0, WARN_PER_RUN)) {
     const lead = leadOf.get(c.id)
@@ -187,7 +189,9 @@ export async function closeIdleTickets(cap: number) {
     }
     const customers = new Set([...channelMemberIds(c), ...(lead?.discordUserId ? [lead.discordUserId] : [])])
     if (last && !last.author?.bot && customers.has(last.author?.id)) {
-      // The customer is waiting on us: keep it open and nudge staff instead.
+      // The customer is waiting on us: keep it open and nudge staff instead
+      // (unless Operations alerts are on, which already report waiting customers).
+      if (opsAlertsOn) continue
       const notice = noticeOf.get(c.id)
       if (notice?.kind === 'staff_ping' && now - notice.notedAt.getTime() < REPING_MS) continue
       const days = Math.floor((now - lastActive(c)) / DAY)

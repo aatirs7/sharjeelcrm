@@ -15,6 +15,7 @@ type NavItem = { href: string; label: string; cap: Capability; personal?: boolea
 
 const STAFF_NAV: NavItem[] = [
   { href: "/", label: "dashboard", cap: "financials" },
+  { href: "/operations", label: "operations", cap: "deals" },
   { href: "/search", label: "search", cap: "deals" },
   { href: "/tickets", label: "deals", cap: "deals" },
   { href: "/orders", label: "orders", cap: "deals" },

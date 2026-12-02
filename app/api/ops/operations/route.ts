@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { runOpsWatch } from '@/lib/ops/watch'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -15,9 +16,17 @@ function authorized(req: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
-/** Ops (Bearer SQUARE_OPS_SECRET): read-only numbers about the live data. */
+/**
+ * Ops (Bearer SQUARE_OPS_SECRET):
+ *   ?mode=stats  read-only numbers about the live data (default)
+ *   ?mode=dry    run the Operations watcher without writing or alerting
+ *   ?mode=run    run the watcher now, same as the cron
+ */
 export async function GET(req: Request): Promise<NextResponse> {
   if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const mode = new URL(req.url).searchParams.get('mode') ?? 'stats'
+  if (mode === 'dry') return NextResponse.json(await runOpsWatch({ dryRun: true, readLimit: 400 }))
+  if (mode === 'run') return NextResponse.json(await runOpsWatch())
   const q = async (s: ReturnType<typeof sql>) => (await db.execute(s)).rows
   return NextResponse.json({
     leadStatus: await q(sql`select status, ticket_type, count(*)::int n from leads group by 1,2 order by 1,2`),

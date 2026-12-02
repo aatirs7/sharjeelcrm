@@ -9,7 +9,7 @@ import { leads, products, reps, coaches } from '@/lib/db/schema'
 import { createTicketChannel, postToChannel, dget, matchKnownPromo, detectReferralCode } from '@/lib/discord'
 import { ingestTicketLead, nextDealNumber } from '@/lib/leads-ingest'
 import { postAdminNotify } from '@/lib/discord-posts'
-import { createOrderForLead } from '@/lib/deal'
+import { createOrderForLead, markOrderDelivered } from '@/lib/deal'
 import { formatCents } from '@/lib/money'
 import { cardLinkFor, getSetting } from '@/lib/settings'
 import { effectivePrice } from '@/lib/pricing'
@@ -595,8 +595,12 @@ export async function POST(req: Request): Promise<NextResponse> {
           return NextResponse.json({ type: 4, data: { content: 'Selected product not found.', flags: EPHEMERAL } })
         }
         const paidCents = effectivePrice(product.priceCents, lead)
-        await createOrderForLead(lead.id, { packageName: product.name, priceCents: paidCents, paymentMethod: lead.paymentMethod ?? null })
-        return NextResponse.json({ type: 4, data: { content: `Deal DEAL-${lead.dealNumber} completed — ${product.name} (${formatCents(paidCents)}).`, flags: EPHEMERAL } })
+        const orderId = await createOrderForLead(lead.id, { packageName: product.name, priceCents: paidCents, paymentMethod: lead.paymentMethod ?? null })
+        // Completed means the account was handed over: record the delivery so
+        // the warranty starts today and the order stops showing as owed.
+        const delivered = await markOrderDelivered(orderId, { followups: true, actor: 'Discord' })
+        const note = delivered.ok ? ' Warranty starts today.' : ` (${delivered.error})`
+        return NextResponse.json({ type: 4, data: { content: `Deal DEAL-${lead.dealNumber} completed: ${product.name} (${formatCents(paidCents)}).${note}`, flags: EPHEMERAL } })
       }
       return NextResponse.json({ type: PONG })
     }

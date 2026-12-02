@@ -762,3 +762,78 @@ export const ticketIdleNotices = pgTable('ticket_idle_notices', {
   messageId: text('message_id'),
   notedAt: timestamp('noted_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// ---------------------------------------------------------------------------
+// Operations: the watcher's per-ticket read position, the list of things that
+// need attention, and a log of everything done to them (see lib/ops/*).
+// Raw chat is never stored here; only ids, times and short labels.
+// ---------------------------------------------------------------------------
+
+export const opsTicketScans = pgTable('ops_ticket_scans', {
+  channelId: text('channel_id').primaryKey(),
+  channelName: text('channel_name').notNull(),
+  leadId: uuid('lead_id').references(() => leads.id),
+  lastMessageId: text('last_message_id'), // newest message already read
+  lastSide: text('last_side'), // customer | staff | null
+  waitingSince: timestamp('waiting_since', { withTimezone: true }),
+  waitingIds: jsonb('waiting_ids').$type<string[]>().notNull().default([]),
+  probablyDone: boolean('probably_done').notNull().default(false),
+  customerUnknown: boolean('customer_unknown').notNull().default(false),
+  // First message that looked like an account hand-over (login details), so a
+  // deal can be marked delivered with the real date.
+  handoverAt: timestamp('handover_at', { withTimezone: true }),
+  handoverMessageId: text('handover_message_id'),
+  // Replies sent from the CRM (posted by the bot, but they are staff replies).
+  sentIds: jsonb('sent_ids').$type<string[]>().notNull().default([]),
+  scannedAt: timestamp('scanned_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const opsItems = pgTable('ops_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  // One row per problem: 'waiting:<channelId>', 'delay:<orderId>',
+  // 'delivery:<orderId>', 'payment:<orderId>'.
+  key: text('key').notNull().unique(),
+  kind: text('kind').notNull(), // customer_waiting | delayed_order | unmarked_delivery | payment_problem
+  status: text('status').notNull().default('open'), // open | escalated | snoozed | resolved
+  leadId: uuid('lead_id').references(() => leads.id),
+  orderId: uuid('order_id').references(() => orders.id),
+  channelId: text('channel_id'),
+  channelName: text('channel_name'),
+  since: timestamp('since', { withTimezone: true }).notNull(), // when the problem started
+  // Created on the first run (or for something that was already old then):
+  // shown, never alerted.
+  baseline: boolean('baseline').notNull().default(false),
+  // AI labels (never decide whether an item exists).
+  category: text('category'),
+  urgency: text('urgency'), // low | normal | high | urgent
+  summary: text('summary'),
+  needsReply: boolean('needs_reply'),
+  aiForMessageId: text('ai_for_message_id'), // newest customer message the labels/draft are based on
+  aiError: text('ai_error'),
+  draftText: text('draft_text'),
+  draftNextStep: text('draft_next_step'),
+  draftReason: text('draft_reason'),
+  draftEscalate: boolean('draft_escalate'),
+  draftedAt: timestamp('drafted_at', { withTimezone: true }),
+  alertedAt: timestamp('alerted_at', { withTimezone: true }),
+  alertCount: integer('alert_count').notNull().default(0),
+  sendingAt: timestamp('sending_at', { withTimezone: true }), // claim while a reply is being sent
+  snoozedUntil: timestamp('snoozed_until', { withTimezone: true }),
+  escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+  escalatedBy: text('escalated_by'),
+  escalationNote: text('escalation_note'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  resolvedBy: text('resolved_by'), // a person, or 'system'
+  resolution: text('resolution'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const opsEvents = pgTable('ops_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id').references(() => opsItems.id),
+  action: text('action').notNull(), // opened | reopened | resolved | drafted | sent | escalated | snoozed | delivered | alerted | ai_error
+  actor: text('actor').notNull(), // display name, or 'system' / 'ai'
+  detail: jsonb('detail'),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+})

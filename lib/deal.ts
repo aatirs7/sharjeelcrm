@@ -1,9 +1,9 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from './db'
-import { leads, customers, orders, coaches, paymentMethod as paymentMethodEnum } from './db/schema'
+import { leads, customers, orders, coaches, tasks, opsItems, opsEvents, paymentMethod as paymentMethodEnum } from './db/schema'
 import { computeOrderMoney, commissionForSale, formatCents } from './money'
 import { syncOrderCommission } from './commissions'
-import { createDeliveryTaskForOrder, recomputeOrderRollups } from './automations'
+import { createDeliveryFollowupTasks, createDeliveryTaskForOrder, recomputeOrderRollups } from './automations'
 import { logAudit } from './audit'
 import { postAdminNotify } from './discord-posts'
 import { crmBaseUrl } from './app-url'
@@ -154,4 +154,86 @@ export async function createOrderForLead(
   // The review + referral prompt is not sent here; it is scheduled via
   // `vouchDueAt` and delivered by the daily sweep a couple of days later.
   return order.id
+}
+
+const DAY_MS = 86_400_000
+
+export type MarkDeliveredResult = { ok: true; already: boolean; deliveredAt: Date } | { ok: false; error: string }
+
+/**
+ * The one way an order becomes delivered, used by Discord's Mark Completed,
+ * the order page and Operations: sets the delivery date and starts the
+ * warranty from it, closes the deal, ticks off the delivery task and clears
+ * any Operations item about it. Safe to call twice.
+ *
+ * `at` is when the account was actually handed over (for older deals, the
+ * time the login details were posted in the ticket). It is kept between the
+ * payment and now. `followups` adds the proof + buyer-confirmation tasks;
+ * tidying up old deals leaves them out.
+ */
+export async function markOrderDelivered(
+  orderId: string,
+  opts: { at?: Date; followups?: boolean; actor?: string } = {},
+): Promise<MarkDeliveredResult> {
+  const order = await db.query.orders.findFirst({ where: eq(orders.id, orderId) })
+  if (!order) return { ok: false, error: 'Order not found' }
+  if (order.paymentStatus !== 'paid') {
+    return { ok: false, error: `This order is ${order.paymentStatus}, so it can't be marked delivered.` }
+  }
+  const now = new Date()
+  let at = opts.at ?? now
+  if (at > now) at = now
+  if (order.paidAt && at < order.paidAt) at = order.paidAt
+  const already = order.deliveryStatus === 'delivered'
+  const deliveredAt = already && order.deliveredAt ? order.deliveredAt : at
+
+  if (!already) {
+    await db
+      .update(orders)
+      .set({
+        deliveredAt,
+        deliveryStatus: 'delivered',
+        warrantyStart: deliveredAt,
+        warrantyEnd: new Date(deliveredAt.getTime() + order.warrantyDays * DAY_MS),
+        ...(order.status === 'paid' || order.status === 'awaiting_delivery' ? { status: 'delivered' as const } : {}),
+      })
+      .where(eq(orders.id, orderId))
+  }
+  let dealRef: string | null = null
+  if (order.leadId) {
+    const lead = await db.query.leads.findFirst({ where: eq(leads.id, order.leadId) })
+    dealRef = lead ? `DEAL-${lead.dealNumber}` : null
+    if (lead && (lead.status === 'payment_received' || lead.status === 'fulfillment')) {
+      await db.update(leads).set({ status: 'completed' }).where(eq(leads.id, lead.id))
+    }
+  }
+  await db
+    .update(tasks)
+    .set({ status: 'done', completedAt: now })
+    .where(and(eq(tasks.orderId, orderId), eq(tasks.type, 'delivery'), eq(tasks.status, 'open')))
+  if (opts.followups && !already) await createDeliveryFollowupTasks(orderId)
+
+  const resolved = await db
+    .update(opsItems)
+    .set({ status: 'resolved', resolvedAt: now, resolvedBy: opts.actor ?? 'system', resolution: 'Marked delivered' })
+    .where(and(inArray(opsItems.key, [`delay:${orderId}`, `delivery:${orderId}`]), inArray(opsItems.status, ['open', 'escalated', 'snoozed'])))
+    .returning({ id: opsItems.id })
+  if (resolved.length) {
+    await db.insert(opsEvents).values(
+      resolved.map((r) => ({ itemId: r.id, action: 'resolved', actor: opts.actor ?? 'system', detail: { resolution: 'Marked delivered' } })),
+    )
+  }
+  if (!already) {
+    await logAudit(
+      {
+        action: 'deal.delivered',
+        entity: 'deal',
+        entityRef: dealRef,
+        summary: `Marked delivered (${deliveredAt.toISOString().slice(0, 10)}), warranty ${order.warrantyDays} days`,
+        meta: { orderId },
+      },
+      { id: null, role: opts.actor ?? 'system' },
+    )
+  }
+  return { ok: true, already, deliveredAt }
 }

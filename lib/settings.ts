@@ -26,6 +26,30 @@ export interface AppSettings {
   // report fees to other apps, so the CRM uses this to estimate the balance
   // between balance checks. 0 means "not set" (balance shown before fees).
   blitzFeeBps: number
+  // Operations watcher (lib/ops/*): time limits, alerts and the AI's rules.
+  ops: OpsSettings
+  // The Claude API key for Operations, encrypted (lib/ops/secret.ts). Never
+  // sent to the browser; ANTHROPIC_API_KEY in the environment wins over it.
+  opsAnthropicKey: string | null
+}
+
+export interface OpsSettings {
+  // Alerts go out only once switched on (the watcher runs silently before).
+  alertsEnabled: boolean
+  // A customer is "waiting" after this many hours without a staff reply.
+  replyHours: number
+  // A paid order not delivered after this many hours is "delayed".
+  delayHours: number
+  // Discord ids of staff. Empty: anyone in a ticket who isn't the buyer.
+  staffDiscordIds: string[]
+  // Lowest role allowed to send AI replies: 'owner' | 'admin' | 'manager' | 'worker'.
+  approveRole: 'owner' | 'admin' | 'manager' | 'worker'
+  // The written support rules the AI must follow.
+  policies: string
+  // Discord channel for alerts; empty uses the admin notify channel.
+  alertChannelId: string
+  // When the watcher first ran. Anything older is shown but never alerted.
+  baselineAt: string | null
 }
 
 export interface CardPaymentLink {
@@ -47,6 +71,17 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cryptoAddresses: [],
   cardPaymentLinks: [],
   blitzFeeBps: 0,
+  ops: {
+    alertsEnabled: false,
+    replyHours: 2,
+    delayHours: 48,
+    staffDiscordIds: [],
+    approveRole: 'manager',
+    policies: '',
+    alertChannelId: '',
+    baselineAt: null,
+  },
+  opsAnthropicKey: null,
 }
 
 export async function getSettings(): Promise<AppSettings> {
@@ -66,6 +101,9 @@ export async function getSettings(): Promise<AppSettings> {
     cardPaymentLinks:
       (map.get('cardPaymentLinks') as AppSettings['cardPaymentLinks']) ?? DEFAULT_SETTINGS.cardPaymentLinks,
     blitzFeeBps: (map.get('blitzFeeBps') as AppSettings['blitzFeeBps']) ?? DEFAULT_SETTINGS.blitzFeeBps,
+    ops: { ...DEFAULT_SETTINGS.ops, ...((map.get('ops') as Partial<OpsSettings>) ?? {}) },
+    // Never hand the stored key to callers that render settings.
+    opsAnthropicKey: map.get('opsAnthropicKey') ? '(saved)' : null,
   }
 }
 
@@ -77,6 +115,10 @@ export async function getRoleOverrides(): Promise<RoleOverrides> {
 
 export async function getSetting<K extends keyof AppSettings>(key: K): Promise<AppSettings[K]> {
   const [row] = await db.select().from(settings).where(eq(settings.key, key))
+  if (key === 'ops') {
+    // Merge so a setting saved before a field existed still gets its default.
+    return { ...DEFAULT_SETTINGS.ops, ...((row?.value as Partial<OpsSettings>) ?? {}) } as AppSettings[K]
+  }
   return (row?.value as AppSettings[K]) ?? DEFAULT_SETTINGS[key]
 }
 

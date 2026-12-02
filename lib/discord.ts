@@ -246,7 +246,12 @@ export async function assignMemberRole(
 /** Post a message (content and/or embeds) to a channel. Safe no-op without a channel. */
 export async function postToChannel(
   channelId: string | null | undefined,
-  payload: { content?: string; embeds?: unknown[]; components?: unknown[] }
+  payload: {
+    content?: string
+    embeds?: unknown[]
+    components?: unknown[]
+    allowed_mentions?: { parse: ('users' | 'roles' | 'everyone')[]; users?: string[] }
+  }
 ): Promise<boolean> {
   if (!channelId) return false
   const res = await dpost(`/channels/${channelId}/messages`, payload)
@@ -446,7 +451,12 @@ export async function postTicketNotice(
 /** Post a message and return its id (null on failure). */
 export async function postMessage(
   channelId: string,
-  payload: { content?: string; embeds?: unknown[]; components?: unknown[] }
+  payload: {
+    content?: string
+    embeds?: unknown[]
+    components?: unknown[]
+    allowed_mentions?: { parse: ('users' | 'roles' | 'everyone')[]; users?: string[] }
+  }
 ): Promise<string | null> {
   const res = await dpost(`/channels/${channelId}/messages`, payload)
   if (!res.ok) return null

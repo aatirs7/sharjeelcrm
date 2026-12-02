@@ -1,6 +1,8 @@
-import { and, eq, gt, gte, isNotNull, isNull, lte } from 'drizzle-orm'
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm'
 import { db } from './db'
-import { leads, orders, commissions } from './db/schema'
+import { leads, orders, opsItems } from './db/schema'
+import { getSetting } from './settings'
+import { crmBaseUrl } from './app-url'
 import { dget, dpost, postToChannel } from './discord'
 import { getLeaderboard } from './queries/leaderboard'
 import { formatCents } from './money'
@@ -164,29 +166,48 @@ export async function postSalesPanel(channelId: string): Promise<boolean> {
   })
 }
 
-/** Daily sales report to the private admin channel (spec §26). */
+/**
+ * Daily report to the private admin channel (spec §26): yesterday-to-now sales,
+ * plus where operations stand (who is waiting, what is owed, what is open).
+ */
 export async function postDailyReport(): Promise<boolean> {
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
-  const [allLeads, allOrders, ledger] = await Promise.all([
-    db.select().from(leads).where(gte(leads.createdAt, start)),
-    db.select().from(orders),
-    db.select().from(commissions).where(gte(commissions.createdAt, start)),
+  const now = new Date()
+  const start = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const [newLeads, paidToday, deliveredToday, owed, open, ops] = await Promise.all([
+    db.select({ id: leads.id }).from(leads).where(gte(leads.createdAt, start)),
+    db.select().from(orders).where(and(gte(orders.paidAt, start), eq(orders.paymentStatus, 'paid'))),
+    db.select({ id: orders.id }).from(orders).where(gte(orders.deliveredAt, start)),
+    db
+      .select({ paidAt: orders.paidAt, leadStatus: leads.status })
+      .from(orders)
+      .leftJoin(leads, eq(leads.id, orders.leadId))
+      .where(and(eq(orders.paymentStatus, 'paid'), ne(orders.deliveryStatus, 'delivered'))),
+    db.select().from(opsItems).where(inArray(opsItems.status, ['open', 'escalated', 'snoozed'])),
+    getSetting('ops'),
   ])
-  const completedToday = allOrders.filter((o) => o.paidAt && new Date(o.paidAt) >= start && o.paymentStatus === 'paid')
-  const revenueToday = completedToday.reduce((s, o) => s + o.priceCents, 0)
-  const referralSales = completedToday.filter((o) => o.sourceCoachId).length
-  const openDeals = allLeads // created today; plus overall open
-  const commissionsToday = ledger.length
+  const stillOwed = owed.filter((o) => !o.leadStatus || ['payment_received', 'fulfillment'].includes(o.leadStatus))
+  const delayed = open.filter((i) => i.kind === 'delayed_order').length
+  const waiting = open.filter((i) => i.kind === 'customer_waiting' && i.needsReply !== false && i.status !== 'snoozed')
+  const oldest = waiting.reduce<Date | null>((m, i) => (!m || i.since < m ? i.since : m), null)
+  const cat = (c: string) => waiting.filter((i) => i.category === c).length
+  const unmarked = open.filter((i) => i.kind === 'unmarked_delivery').length
+  const days = (d: Date) => Math.max(1, Math.round((now.getTime() - d.getTime()) / 86_400_000))
+  const revenue = paidToday.reduce((s, o) => s + o.priceCents, 0)
+  const referral = paidToday.filter((o) => o.sourceCoachId).length
   return postAdminNotify(
-    '📊 Daily report',
+    '📊 Daily report (last 24 hours)',
     [
-      `New tickets: ${allLeads.length}`,
-      `Completed sales: ${completedToday.length}`,
-      `Revenue: ${formatCents(revenueToday)}`,
-      `Referral sales: ${referralSales}`,
-      `Commissions created: ${commissionsToday}`,
-      `New deals opened: ${openDeals.length}`,
+      `New tickets: ${newLeads.length}`,
+      `Paid sales: ${paidToday.length} (${formatCents(revenue)})${referral ? `, ${referral} from referrals` : ''}`,
+      `Delivered: ${deliveredToday.length}`,
+      `Paid, not delivered yet: ${stillOwed.length}${delayed ? ` (${delayed} over ${ops.delayHours}h)` : ''}`,
+      unmarked ? `Login sent but not marked delivered: ${unmarked}` : '',
+      `Customers waiting for a reply: ${waiting.length}${oldest ? ` (oldest ${days(oldest)} day${days(oldest) === 1 ? '' : 's'})` : ''}`,
+      cat('refund') ? `Refund requests open: ${cat('refund')}` : '',
+      cat('replacement') ? `Replacement requests open: ${cat('replacement')}` : '',
+      open.filter((i) => i.status === 'escalated').length ? `Escalated to a manager: ${open.filter((i) => i.status === 'escalated').length}` : '',
+      open.filter((i) => i.kind === 'payment_problem').length ? `Chargebacks or refunds to deal with: ${open.filter((i) => i.kind === 'payment_problem').length}` : '',
+      `[Open the Operations page](${crmBaseUrl()}/operations)`,
     ],
     0x2f66e6
   )
