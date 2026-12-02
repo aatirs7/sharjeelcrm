@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/client";
 
 const DEFAULT_OPTIONS = [
   { value: "week", label: "week" },
@@ -20,6 +23,7 @@ export function PeriodToggle({
   basePath?: string;
   options?: readonly { value: string; label: string }[];
 }) {
+  const t = useT();
   return (
     <div className="inline-flex items-center rounded-lg border bg-card p-0.5 font-mono">
       {options.map((o) => (
@@ -33,7 +37,7 @@ export function PeriodToggle({
               : "text-muted-foreground hover:text-foreground"
           )}
         >
-          {o.label}
+          {t(o.label)}
         </Link>
       ))}
     </div>

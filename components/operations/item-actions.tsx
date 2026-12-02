@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n/client'
 import {
   approveAndSend,
   escalateItem,
@@ -36,6 +37,7 @@ export function ItemActions(props: {
   deliveredAtDefault: string | null
 }) {
   const router = useRouter()
+  const t = useT()
   const [text, setText] = useState(props.draftText ?? '')
   const [note, setNote] = useState('')
   const [showEscalate, setShowEscalate] = useState(false)
@@ -45,7 +47,7 @@ export function ItemActions(props: {
   const run = (fn: () => Promise<ActionResult>, after?: (r: ActionResult) => void) =>
     start(async () => {
       const r = await fn()
-      if (r.ok) toast.success(r.message ?? 'Done')
+      if (r.ok) toast.success(r.message ?? t('Done'))
       else toast.error(r.error)
       after?.(r)
       router.refresh()
@@ -59,7 +61,7 @@ export function ItemActions(props: {
       {isWaiting && (
         <>
           <div className="flex items-baseline justify-between gap-2">
-            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">reply to the customer</div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('reply to the customer')}</div>
             {props.aiOn && (
               <button
                 type="button"
@@ -67,45 +69,45 @@ export function ItemActions(props: {
                 onClick={() => run(() => regenerateDraft(props.itemId))}
                 className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
-                {props.draftText ? 'regenerate ↻' : 'draft with ai ✦'}
+                {props.draftText ? t('regenerate ↻') : t('draft with ai ✦')}
               </button>
             )}
           </div>
 
           {props.draftStale && (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-              The customer wrote again after this draft. Regenerate it or edit before sending.
+              {t('The customer wrote again after this draft. Regenerate it or edit before sending.')}
             </p>
           )}
           {props.draftEscalate && (
             <p className="rounded-md border border-violet-500/30 bg-violet-500/5 px-3 py-2 text-xs">
-              The AI suggests a manager looks at this (money, a refund, or something the policies don&apos;t cover).
+              {t("The AI suggests a manager looks at this (money, a refund, or something the policies don't cover).")}
             </p>
           )}
           {props.needsReply === false && !props.draftText && (
-            <p className="text-xs text-muted-foreground">The AI thinks no reply is needed. Close it, or write a reply anyway.</p>
+            <p className="text-xs text-muted-foreground">{t('The AI thinks no reply is needed. Close it, or write a reply anyway.')}</p>
           )}
-          {props.aiError && <p className="text-xs text-red-600 dark:text-red-400">AI: {props.aiError}</p>}
+          {props.aiError && <p className="text-xs text-red-600 dark:text-red-400">{t('AI: {error}', { error: props.aiError })}</p>}
           {!props.aiOn && (
-            <p className="text-xs text-muted-foreground">AI drafts are off until a Claude API key is saved in Settings. You can still reply from here.</p>
+            <p className="text-xs text-muted-foreground">{t('AI drafts are off until a Claude API key is saved in Settings. You can still reply from here.')}</p>
           )}
 
           <Textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={6}
-            placeholder={props.canReply ? 'Write a reply, or use the AI draft…' : 'The customer is not waiting on a reply in this ticket.'}
+            placeholder={props.canReply ? t('Write a reply, or use the AI draft…') : t('The customer is not waiting on a reply in this ticket.')}
             disabled={!props.canReply || pending}
             className="text-sm"
           />
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Sent in the ticket as the shop bot. Nobody is @mentioned.</span>
+            <span>{t('Sent in the ticket as the shop bot. Nobody is @mentioned.')}</span>
             <span className={cn(over && 'text-red-600')}>{text.length}/{LIMIT}</span>
           </div>
           {(props.draftReason || props.draftNextStep) && (
             <div className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-xs">
-              {props.draftReason && <p><span className="font-medium">Why:</span> {props.draftReason}</p>}
-              {props.draftNextStep && <p><span className="font-medium">After sending:</span> {props.draftNextStep}</p>}
+              {props.draftReason && <p><span className="font-medium">{t('Why:')}</span> {props.draftReason}</p>}
+              {props.draftNextStep && <p><span className="font-medium">{t('After sending:')}</span> {props.draftNextStep}</p>}
             </div>
           )}
           <Button
@@ -113,18 +115,18 @@ export function ItemActions(props: {
             disabled={pending || !props.canReply || !text.trim() || over || !props.basedOnMessageId}
             onClick={() => run(() => approveAndSend(props.itemId, text, props.basedOnMessageId!))}
           >
-            {pending ? 'Working…' : props.draftText && text.trim() === props.draftText.trim() ? 'Approve & send' : 'Send reply'}
+            {pending ? t('Working…') : props.draftText && text.trim() === props.draftText.trim() ? t('Approve & send') : t('Send reply')}
           </Button>
         </>
       )}
 
       {(props.kind === 'unmarked_delivery' || props.kind === 'delayed_order') && props.orderId && (
         <div className="space-y-2">
-          <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">mark delivered</div>
+          <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('mark delivered')}</div>
           <p className="text-xs text-muted-foreground">
             {props.kind === 'unmarked_delivery'
-              ? 'Login details were posted in the ticket on this date. Marking it delivered starts the warranty from then and closes the deal.'
-              : 'Pick the day the account was handed over. The warranty starts from it.'}
+              ? t('Login details were posted in the ticket on this date. Marking it delivered starts the warranty from then and closes the deal.')
+              : t('Pick the day the account was handed over. The warranty starts from it.')}
           </p>
           <div className="flex gap-2">
             <input
@@ -148,7 +150,7 @@ export function ItemActions(props: {
                 )
               }
             >
-              Mark delivered
+              {t('Mark delivered')}
             </Button>
           </div>
         </div>
@@ -157,43 +159,43 @@ export function ItemActions(props: {
       <div className="flex flex-wrap gap-2 border-t pt-3">
         {props.status !== 'escalated' && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => setShowEscalate((v) => !v)}>
-            Escalate to manager
+            {t('Escalate to manager')}
           </Button>
         )}
         <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => snoozeItem(props.itemId, 24))}>
-          Snooze 1 day
+          {t('Snooze 1 day')}
         </Button>
         {isWaiting && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => resolveItem(props.itemId, 'no_reply'))}>
-            No reply needed
+            {t('No reply needed')}
           </Button>
         )}
         {isWaiting && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => resolveItem(props.itemId, 'handled'))}>
-            Answered in Discord
+            {t('Answered in Discord')}
           </Button>
         )}
         {props.kind === 'payment_problem' && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => resolveItem(props.itemId, 'payment_handled'))}>
-            Dealt with
+            {t('Dealt with')}
           </Button>
         )}
         {props.kind === 'unmarked_delivery' && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => resolveItem(props.itemId, 'not_delivered'))}>
-            Not delivered yet
+            {t('Not delivered yet')}
           </Button>
         )}
         {props.kind === 'delayed_order' && (
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => resolveItem(props.itemId, 'handled'))}>
-            Being handled
+            {t('Being handled')}
           </Button>
         )}
       </div>
       {showEscalate && (
         <div className="space-y-2">
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="What should the manager know? (optional)" className="text-sm" />
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t('What should the manager know? (optional)')} className="text-sm" />
           <Button size="sm" disabled={pending} onClick={() => run(() => escalateItem(props.itemId, note), (r) => r.ok && setShowEscalate(false))}>
-            Escalate
+            {t('Escalate')}
           </Button>
         </div>
       )}

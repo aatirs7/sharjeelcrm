@@ -8,6 +8,7 @@ import { coaches, reps } from '../db/schema'
 import { isCorrectPin, PIN_COOKIE, PIN_MAX_AGE } from '../pin'
 import { mintSession, hashLoginCode } from '../session'
 import { landingFor, type Role } from '../permissions'
+import { getT } from '../i18n/server'
 
 export interface PinState {
   error?: string
@@ -32,7 +33,8 @@ function setSessionCookie(jar: Awaited<ReturnType<typeof cookies>>, token: strin
 export async function submitPin(_prev: PinState, formData: FormData): Promise<PinState> {
   const input = String(formData.get('pin') ?? '').trim()
   const next = String(formData.get('next') ?? '/')
-  if (!input) return { error: 'Enter your PIN or code.' }
+  const t = await getT()
+  if (!input) return { error: t('Enter your PIN or code.') }
 
   const jar = await cookies()
 
@@ -63,7 +65,7 @@ export async function submitPin(_prev: PinState, formData: FormData): Promise<Pi
     redirect('/coach')
   }
 
-  return { error: 'Incorrect PIN or code.' }
+  return { error: t('Incorrect PIN or code.') }
 }
 
 export async function signOut() {

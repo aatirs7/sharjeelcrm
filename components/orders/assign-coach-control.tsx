@@ -3,6 +3,7 @@
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { useT } from '@/lib/i18n/client'
 import { assignOrderCoach } from '@/lib/actions/orders'
 import {
   Select,
@@ -23,16 +24,17 @@ export function AssignCoachControl({
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const t = useT()
 
   function onChange(next: string | null) {
     const value = !next || next === 'none' ? null : next
     startTransition(async () => {
       try {
         await assignOrderCoach(orderId, value)
-        toast.success(value ? 'Coach assigned' : 'Coach cleared')
+        toast.success(value ? t('Coach assigned') : t('Coach cleared'))
         router.refresh()
       } catch {
-        toast.error('Could not assign coach')
+        toast.error(t('Could not assign coach'))
       }
     })
   }
@@ -43,7 +45,7 @@ export function AssignCoachControl({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="none">Unattributed</SelectItem>
+        <SelectItem value="none">{t('Unattributed')}</SelectItem>
         {coaches.map((c) => (
           <SelectItem key={c.id} value={c.id}>
             {c.name}

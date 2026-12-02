@@ -25,6 +25,7 @@ import { PageHeader } from '@/components/page-header'
 import { ShowMore } from '@/components/show-more'
 import { getSession } from '@/lib/auth'
 import { fmtDateTime } from '@/lib/dates'
+import { getLang, getT } from '@/lib/i18n/server'
 import { parseLimit, showingMeta } from '@/lib/list-limit'
 
 export default async function TicketsPage({
@@ -44,6 +45,8 @@ export default async function TicketsPage({
   const { status, rep, code, type, source, product } = params
   const limit = parseLimit(params.limit)
   const session = await getSession()
+  const t = await getT()
+  const lang = await getLang()
   const isWorker = session?.role === 'worker'
 
   const conditions = []
@@ -78,9 +81,9 @@ export default async function TicketsPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        marker="tickets"
-        title="Tickets"
-        meta={showingMeta(rows.length, total)}
+        marker={t('tickets')}
+        title={t('Tickets')}
+        meta={showingMeta(rows.length, total, t)}
         action={<LeadQuickAdd reps={repList} />}
       />
 
@@ -102,21 +105,21 @@ export default async function TicketsPage({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Deal</TableHead>
+              <TableHead>{t('Deal')}</TableHead>
               <TableHead>Discord</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Code</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Interest</TableHead>
-              <TableHead>Created</TableHead>
+              <TableHead>{t('Type')}</TableHead>
+              <TableHead>{t('Status')}</TableHead>
+              <TableHead>{t('Code')}</TableHead>
+              <TableHead>{t('Email')}</TableHead>
+              <TableHead>{t('Interest')}</TableHead>
+              <TableHead>{t('Created')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
-                  No tickets match these filters.
+                  {t('No tickets match these filters.')}
                 </TableCell>
               </TableRow>
             )}
@@ -136,7 +139,7 @@ export default async function TicketsPage({
                   {lead.ticketType ? (
                     <TicketTypeBadge type={lead.ticketType} />
                   ) : (
-                    <span className="text-muted-foreground/60">None</span>
+                    <span className="text-muted-foreground/60">{t('None')}</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -148,17 +151,17 @@ export default async function TicketsPage({
                   {lead.referralCode ? (
                     <span className="rounded bg-muted px-1.5 py-0.5">{lead.referralCode}</span>
                   ) : (
-                    <span className="text-muted-foreground/60">None</span>
+                    <span className="text-muted-foreground/60">{t('None')}</span>
                   )}
                 </TableCell>
                 <TableCell className="max-w-[180px] truncate text-xs text-muted-foreground">
-                  {lead.email ?? <span className="text-muted-foreground/60">None</span>}
+                  {lead.email ?? <span className="text-muted-foreground/60">{t('None')}</span>}
                 </TableCell>
                 <TableCell className="max-w-[240px] truncate text-muted-foreground">
-                  {lead.interest ?? <span className="text-muted-foreground/60">None</span>}
+                  {lead.interest ?? <span className="text-muted-foreground/60">{t('None')}</span>}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                  {fmtDateTime(lead.createdAt)}
+                  {fmtDateTime(lead.createdAt, lang)}
                 </TableCell>
               </TableRow>
             ))}

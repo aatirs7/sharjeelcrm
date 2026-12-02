@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import { orderStatus, paymentStatus, deliveryStatus } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import {
   Select,
   SelectContent,
@@ -22,6 +23,7 @@ export function OrdersFilters({
 }) {
   const router = useRouter()
   const params = useSearchParams()
+  const t = useT()
 
   function setParam(key: string, value: string) {
     const next = new URLSearchParams(params.toString())
@@ -32,9 +34,9 @@ export function OrdersFilters({
   }
 
   const groups: { key: string; value: string; label: string; aria: string; options: readonly string[] }[] = [
-    { key: 'status', value: status, label: 'All statuses', aria: 'Filter by order status', options: orderStatus.enumValues },
-    { key: 'payment', value: payment, label: 'All payment states', aria: 'Filter by payment', options: paymentStatus.enumValues },
-    { key: 'delivery', value: delivery, label: 'All delivery states', aria: 'Filter by delivery', options: deliveryStatus.enumValues },
+    { key: 'status', value: status, label: t('All statuses'), aria: t('Filter by order status'), options: orderStatus.enumValues },
+    { key: 'payment', value: payment, label: t('All payment states'), aria: t('Filter by payment'), options: paymentStatus.enumValues },
+    { key: 'delivery', value: delivery, label: t('All delivery states'), aria: t('Filter by delivery'), options: deliveryStatus.enumValues },
   ]
 
   return (
@@ -44,7 +46,7 @@ export function OrdersFilters({
           key={g.key}
           items={[
             { value: 'all', label: g.label },
-            ...g.options.map((o) => ({ value: o, label: titleCase(o) })),
+            ...g.options.map((o) => ({ value: o, label: t(titleCase(o)) })),
           ]}
           value={g.value}
           onValueChange={(v) => setParam(g.key, v ?? 'all')}
@@ -56,7 +58,7 @@ export function OrdersFilters({
             <SelectItem value="all">{g.label}</SelectItem>
             {g.options.map((o) => (
               <SelectItem key={o} value={o}>
-                {titleCase(o)}
+                {t(titleCase(o))}
               </SelectItem>
             ))}
           </SelectContent>

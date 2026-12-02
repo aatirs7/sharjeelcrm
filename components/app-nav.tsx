@@ -29,6 +29,7 @@ const STAFF_NAV: NavItem[] = [
   { href: "/revenue", label: "revenue", cap: "financials", group: "money" },
   { href: "/analytics", label: "analytics", cap: "financials", group: "money" },
   { href: "/payouts", label: "payouts", cap: "payouts", group: "money" },
+  { href: "/partners", label: "partner hub", cap: "partners", group: "partners" },
   { href: "/coaches", label: "coaches", cap: "coaches", group: "partners" },
   { href: "/content", label: "content", cap: "coaches", group: "partners" },
   { href: "/leaderboard", label: "leaderboard", cap: "leaderboard", group: "partners" },

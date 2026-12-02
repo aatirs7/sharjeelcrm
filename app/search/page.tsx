@@ -6,6 +6,8 @@ import { assistantAvailable } from '@/lib/ops/assistant-access'
 import { AskBar, ExampleChips } from '@/components/search/ask-bar'
 import { AiAnswer } from '@/components/search/ai-answer'
 import { cn } from '@/lib/utils'
+import { getT } from '@/lib/i18n/server'
+import { titleCase } from '@/lib/labels'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,6 +15,7 @@ export const dynamic = 'force-dynamic'
 function isQuestion(q: string): boolean {
   if (/\?\s*$/.test(q)) return true
   if (/^(who|what|which|how|when|where|why|show|list|find all|give|are|is|do|does|did|any|top|best|total|count)\b/i.test(q)) return true
+  if (/^(кто|что|чем|какие|какой|какая|какое|каких|сколько|как|когда|где|почему|зачем|покажи|покажите|выведи|список|найди|найдите|есть ли|топ|лучшие|итого)(\s|$)/i.test(q.trim())) return true
   return q.trim().split(/\s+/).length >= 4
 }
 
@@ -26,6 +29,7 @@ const STATUS_TONE: Record<string, string> = {
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams
+  const t = await getT()
   const query = (q ?? '').trim().slice(0, 500)
   const aiOn = await assistantAvailable()
   const asking = !!query && aiOn && isQuestion(query)
@@ -60,16 +64,16 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <div className={cn('mx-auto max-w-3xl space-y-8', !query && 'pt-[8vh]')}>
       <div className="space-y-3 text-center">
-        <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{'//'} {aiOn ? 'ask the crm' : 'search'}</div>
+        <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">{'//'} {aiOn ? t('ask the crm') : t('search')}</div>
         {!query && (
           <>
             <h1 className="font-heading text-4xl font-semibold tracking-tight sm:text-5xl">
-              {aiOn ? 'What do you want to know?' : 'Find anything'}
+              {aiOn ? t('What do you want to know?') : t('Find anything')}
             </h1>
             <p className="mx-auto max-w-lg text-muted-foreground">
               {aiOn
-                ? 'Ask about orders, tickets, refunds or customers and get an answer from your real data. Or type a deal number, username or promo code to jump straight to it.'
-                : 'Deal numbers, Discord usernames, emails, promo codes and products.'}
+                ? t('Ask about orders, tickets, refunds or customers and get an answer from your real data. Or type a deal number, username or promo code to jump straight to it.')
+                : t('Deal numbers, Discord usernames, emails, promo codes and products.')}
             </p>
           </>
         )}
@@ -79,7 +83,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       {!query && <ExampleChips aiOn={aiOn} />}
       {!query && !aiOn && (
         <p className="text-center text-xs text-muted-foreground">
-          Add a Claude API key under Settings, Operations to ask questions in plain English.
+          {t('Add a Claude API key under Settings, Operations to ask questions in plain English.')}
         </p>
       )}
 
@@ -87,31 +91,31 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
       {lookup && (total > 0 || !asking) && (
         <div className="space-y-5">
-          {asking && <div className="text-center font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{'//'} matching records</div>}
-          {total === 0 && <p className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>}
-          <Group title="Deals" count={dealRows.length}>
+          {asking && <div className="text-center font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{'//'} {t('matching records')}</div>}
+          {total === 0 && <p className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">{t('Nothing matches «{query}».', { query })}</p>}
+          <Group title={t('Deals')} count={dealRows.length}>
             {dealRows.map((l) => (
               <Row
                 key={l.id}
                 href={`/tickets/${l.id}`}
                 left={<><span className="font-mono text-xs text-muted-foreground">DEAL-{l.dealNumber}</span> {l.discordUsername}</>}
-                right={<span className={STATUS_TONE[l.status] ?? 'text-muted-foreground'}>{l.status.replace(/_/g, ' ')}</span>}
+                right={<span className={STATUS_TONE[l.status] ?? 'text-muted-foreground'}>{t(titleCase(l.status))}</span>}
               />
             ))}
           </Group>
-          <Group title="Customers" count={customerRows.length}>
+          <Group title={t('Customers')} count={customerRows.length}>
             {customerRows.map((c) => (
-              <Row key={c.id} href={`/customers/${c.id}`} left={c.discordUsername} right={`${c.totalOrders} order${c.totalOrders === 1 ? '' : 's'}`} />
+              <Row key={c.id} href={`/customers/${c.id}`} left={c.discordUsername} right={t('Orders: {n}', { n: c.totalOrders })} />
             ))}
           </Group>
-          <Group title="Products" count={productRows.length}>
+          <Group title={t('Products')} count={productRows.length}>
             {productRows.map((p) => (
-              <Row key={p.id} href="/products" left={p.name} right={p.active ? 'active' : 'inactive'} />
+              <Row key={p.id} href="/products" left={p.name} right={p.active ? t('active') : t('inactive')} />
             ))}
           </Group>
-          <Group title="Coaches" count={coachRows.length}>
+          <Group title={t('Coaches')} count={coachRows.length}>
             {coachRows.map((c) => (
-              <Row key={c.id} href="/coaches" left={c.name} right={c.promoCode ?? 'no code'} />
+              <Row key={c.id} href="/coaches" left={c.name} right={c.promoCode ?? t('no code')} />
             ))}
           </Group>
         </div>

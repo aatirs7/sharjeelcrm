@@ -6,6 +6,7 @@ import { db } from '../db'
 import { issues, orders, issueType, replacementStatus } from '../db/schema'
 import { requireRep } from '../auth'
 import { warrantyState } from '../warranty'
+import { getT } from '../i18n/server'
 
 type IssueTypeValue = (typeof issueType.enumValues)[number]
 type ReplacementStatusValue = (typeof replacementStatus.enumValues)[number]
@@ -24,7 +25,7 @@ export interface CreateIssueInput {
 export async function createIssue(input: CreateIssueInput): Promise<void> {
   await requireRep()
   const order = await db.query.orders.findFirst({ where: eq(orders.id, input.orderId) })
-  if (!order) throw new Error('Order not found')
+  if (!order) throw new Error((await getT())('Order not found'))
 
   const state = warrantyState(order.warrantyEnd)
   const warrantyValidAtOpen = state === 'active' || state === 'expiring'

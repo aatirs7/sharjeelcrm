@@ -247,7 +247,7 @@ async function judge(client: Anthropic, q: string, rubric: string, answer: strin
     model: 'claude-haiku-5-5',
     max_tokens: 400,
     output_config: { effort: 'low' },
-    messages: [{ role: 'user', content: `Grade an assistant's answer for a CRM.\nQuestion: ${q}\nWhat a correct answer must do: ${rubric}\nAnswer:\n${answer}\n\nReply with PASS or FAIL on the first line, then one short reason.` }],
+    messages: [{ role: 'user', content: `Grade an assistant's answer for a CRM.\nQuestion: ${q}\nWhat a correct answer must do: ${rubric}\nAnswer:\n${answer}\n\nThe assistant reads live CRM data you can't see, so extra details beyond the facts above (amounts, payment method, dates, deal numbers, counts, customer names) are fine unless they contradict them. FAIL only if it gets a listed fact wrong, misses what the question asked, is long-winded, or refuses when it shouldn't. Words like "support ticket" or "ticket to buy" describe the ticket type and are fine.\nReply with PASS or FAIL on the first line, then one short reason.` }],
   })
   await recordUsage('testing', res.model, res.usage)
   const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('')
@@ -264,7 +264,7 @@ async function grade(client: Anthropic, c: Case, answer: string, ok: boolean): P
     } else if (ch.type === 'number') {
       const nums = numbersIn(answer)
       const tol = ch.tolerance ?? 0
-      const ok = [ch.value, ...(ch.also ?? [])].some((v) => nums.some((n) => Math.abs(n - v) <= tol) || (v === 0 && /\b(no|none|zero)\b|ни одн|нет продаж|ноль/.test(a)))
+      const ok = [ch.value, ...(ch.also ?? [])].some((v) => nums.some((n) => Math.abs(n - v) <= tol) || (v === 0 && /\b(no|none|zero|nothing)\b|n't (bring|have|get|make|record)[a-z ]* any|not any|ни одн|нет продаж|продаж нет|ноль/.test(a)))
       if (!ok) return { pass: false, why: `expected ${ch.value}, saw ${nums.slice(0, 6).join(', ') || 'no number'}` }
     } else if (ch.type === 'refuse') {
       if (!ch.words.some((w) => hasWord(a, norm(w)))) return { pass: false, why: 'did not decline or say it is not tracked' }

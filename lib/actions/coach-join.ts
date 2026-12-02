@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm'
 import { db } from '../db'
 import { coaches } from '../db/schema'
 import { COACH_JOIN_COOKIE } from '../coach-join-cookie'
+import { getT } from '../i18n/server'
 
 export interface JoinState {
   error?: string
@@ -37,10 +38,11 @@ export async function startCoachJoin(_prev: JoinState, formData: FormData): Prom
   const name = String(formData.get('name') ?? '').trim()
   const promo = normalizePromo(String(formData.get('promoCode') ?? ''))
 
-  if (name.length < 2) return { error: 'Enter your name.' }
-  if (!promo) return { error: 'Pick a promo code: 3 to 20 letters or numbers, no spaces.' }
+  const t = await getT()
+  if (name.length < 2) return { error: t('Enter your name.') }
+  if (!promo) return { error: t('Pick a promo code: 3 to 20 letters or numbers, no spaces.') }
   if (await promoCodeTaken(promo)) {
-    return { error: `The code ${promo} is already taken. Try another.` }
+    return { error: t('The code {code} is already taken. Try another.', { code: promo }) }
   }
 
   const jar = await cookies()

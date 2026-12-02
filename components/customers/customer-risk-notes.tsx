@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { updateCustomer } from '@/lib/actions/customers'
 import { riskStatus } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -27,6 +28,7 @@ export function CustomerRiskNotes({
   notes: string
 }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const [riskValue, setRiskValue] = useState(risk)
   const [notesValue, setNotesValue] = useState(notes)
@@ -39,10 +41,10 @@ export function CustomerRiskNotes({
           riskStatus: riskValue as (typeof riskStatus.enumValues)[number],
           notes: notesValue,
         })
-        toast.success('Customer updated')
+        toast.success(t('Customer updated'))
         router.refresh()
       } catch {
-        toast.error('Could not update customer')
+        toast.error(t('Could not update customer'))
       }
     })
   }
@@ -50,7 +52,7 @@ export function CustomerRiskNotes({
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label>Risk status</Label>
+        <Label>{t('Risk status')}</Label>
         <Select value={riskValue} onValueChange={(v) => setRiskValue(v ?? risk)}>
           <SelectTrigger className="w-full">
             <SelectValue />
@@ -58,25 +60,25 @@ export function CustomerRiskNotes({
           <SelectContent>
             {riskStatus.enumValues.map((r) => (
               <SelectItem key={r} value={r}>
-                {titleCase(r)}
+                {t(titleCase(r))}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="cust-notes">Notes</Label>
+        <Label htmlFor="cust-notes">{t('Notes')}</Label>
         <Textarea
           id="cust-notes"
           rows={4}
           value={notesValue}
           onChange={(e) => setNotesValue(e.target.value)}
-          placeholder="Internal notes about this customer…"
+          placeholder={t('Internal notes about this customer…')}
         />
       </div>
       <div className="flex justify-end">
         <Button size="sm" onClick={save} disabled={!dirty || pending}>
-          {pending ? 'Saving…' : 'Save'}
+          {pending ? t('Saving…') : t('Save')}
         </Button>
       </div>
     </div>

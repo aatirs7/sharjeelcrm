@@ -44,3 +44,5 @@ next-env.d.ts
 
 .vercel
 scripts/assistant-eval-report.json
+_tmp/
+_an*.mts

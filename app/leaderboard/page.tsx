@@ -4,6 +4,7 @@ import { leaderboardMonths } from '@/lib/db/schema'
 import { getLeaderboard } from '@/lib/queries/leaderboard'
 import { formatCents, TIER_THRESHOLDS } from '@/lib/money'
 import { titleCase } from '@/lib/labels'
+import { getT } from '@/lib/i18n/server'
 import { SectionLabel } from '@/components/page-header'
 import {
   Table,
@@ -37,13 +38,14 @@ export default async function LeaderboardPage() {
     getLeaderboard(),
     db.select().from(leaderboardMonths).orderBy(desc(leaderboardMonths.month)).limit(6),
   ])
+  const t = await getT()
 
   return (
     <div className="space-y-5">
       <PageHeader
-        marker="leaderboard"
-        title="Leaderboard"
-        meta="this week · by confirmed buyers"
+        marker={t('leaderboard')}
+        title={t('Leaderboard')}
+        meta={t('this week · by confirmed buyers')}
       />
 
       <div className="overflow-x-auto rounded-xl border bg-card">
@@ -51,18 +53,18 @@ export default async function LeaderboardPage() {
           <TableHeader>
             <TableRow>
               <TableHead className="w-10">#</TableHead>
-              <TableHead>Coach</TableHead>
-              <TableHead>Tier</TableHead>
-              <TableHead className="text-right">This week</TableHead>
-              <TableHead className="text-right">This month</TableHead>
-              <TableHead className="text-right">Revenue driven</TableHead>
+              <TableHead>{t('Coach')}</TableHead>
+              <TableHead>{t('Tier')}</TableHead>
+              <TableHead className="text-right">{t('This week')}</TableHead>
+              <TableHead className="text-right">{t('This month')}</TableHead>
+              <TableHead className="text-right">{t('Revenue driven')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                  No coaches yet.
+                  {t('No coaches yet.')}
                 </TableCell>
               </TableRow>
             )}
@@ -75,7 +77,7 @@ export default async function LeaderboardPage() {
                     <span className="ml-2 font-mono text-xs text-muted-foreground">{r.promoCode}</span>
                   )}
                 </TableCell>
-                <TableCell className={TIER_CLASSES[r.tier] ?? ''}>{titleCase(r.tier)}</TableCell>
+                <TableCell className={TIER_CLASSES[r.tier] ?? ''}>{t(titleCase(r.tier))}</TableCell>
                 <TableCell className="text-right tabular-nums font-medium">{r.weeklyBuyers}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{r.monthlyBuyers}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCents(r.revenueCents)}</TableCell>
@@ -86,13 +88,15 @@ export default async function LeaderboardPage() {
       </div>
 
       <p className="text-center text-xs text-muted-foreground">
-        Tiers are assigned from confirmed buyers this month: {TIER_THRESHOLDS.silver}+ = silver,{' '}
-        {TIER_THRESHOLDS.gold}+ = gold. Resets and archives monthly. Updated daily.
+        {t(
+          'Tiers are assigned from confirmed buyers this month: {silver}+ = silver, {gold}+ = gold. Resets and archives monthly. Updated daily.',
+          { silver: TIER_THRESHOLDS.silver, gold: TIER_THRESHOLDS.gold }
+        )}
       </p>
 
       {archive.length > 0 && (
         <div className="space-y-3 pt-2">
-          <SectionLabel>past months</SectionLabel>
+          <SectionLabel>{t('past months')}</SectionLabel>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {archive.map((m) => {
               const standings = (m.standings as Standing[] | null) ?? []
@@ -102,7 +106,7 @@ export default async function LeaderboardPage() {
                     {m.month}
                   </div>
                   {standings.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No confirmed buyers.</p>
+                    <p className="text-sm text-muted-foreground">{t('No confirmed buyers.')}</p>
                   ) : (
                     <ol className="space-y-1 text-sm">
                       {standings.slice(0, 3).map((s) => (

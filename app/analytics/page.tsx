@@ -4,10 +4,19 @@ import { MetricCard } from '@/components/dashboard/metric-card'
 import { PageHeader, SectionLabel } from '@/components/page-header'
 import { Card, CardContent } from '@/components/ui/card'
 import { titleCase } from '@/lib/labels'
+import { getT } from '@/lib/i18n/server'
+import type { TFn } from '@/lib/i18n/core'
 
 export const dynamic = 'force-dynamic'
 
-function BarList({ bars, money = true, empty }: { bars: Bar[]; money?: boolean; empty: string }) {
+/** "3 sold" / "3 sales" from the analytics query, re-said in the person's language. */
+function barSub(sub: string, t: TFn): string {
+  const m = /^(\d+) (sold|sales)$/.exec(sub)
+  if (!m) return sub
+  return m[2] === 'sold' ? t('{count} sold', { count: m[1] }) : t('{count} sales', { count: m[1] })
+}
+
+function BarList({ bars, money = true, empty, t }: { bars: Bar[]; money?: boolean; empty: string; t: TFn }) {
   const max = Math.max(1, ...bars.map((b) => b.value))
   if (bars.length === 0) return <p className="text-center text-sm text-muted-foreground">{empty}</p>
   return (
@@ -18,7 +27,7 @@ function BarList({ bars, money = true, empty }: { bars: Bar[]; money?: boolean; 
             <span className="truncate font-medium">{b.label}</span>
             <span className="shrink-0 tabular-nums">
               {money ? formatCents(b.value) : b.value}
-              {b.sub && <span className="ml-2 text-xs text-muted-foreground">{b.sub}</span>}
+              {b.sub && <span className="ml-2 text-xs text-muted-foreground">{barSub(b.sub, t)}</span>}
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -30,7 +39,7 @@ function BarList({ bars, money = true, empty }: { bars: Bar[]; money?: boolean; 
   )
 }
 
-function RevenueChart({ data }: { data: { day: string; cents: number }[] }) {
+function RevenueChart({ data, t }: { data: { day: string; cents: number }[]; t: TFn }) {
   const w = 720
   const h = 120
   const max = Math.max(1, ...data.map((d) => d.cents))
@@ -43,11 +52,11 @@ function RevenueChart({ data }: { data: { day: string; cents: number }[] }) {
     <Card>
       <CardContent className="space-y-2 py-5">
         <div className="flex items-baseline justify-between">
-          <span className="text-sm text-muted-foreground">Last 30 days</span>
+          <span className="text-sm text-muted-foreground">{t('Last 30 days')}</span>
           <span className="font-mono text-sm">{formatCents(total)}</span>
         </div>
         <div className="overflow-x-auto">
-          <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none" role="img" aria-label="Revenue over the last 30 days">
+          <svg viewBox={`0 0 ${w} ${h}`} width="100%" height={h} preserveAspectRatio="none" role="img" aria-label={t('Revenue over the last 30 days')}>
             <polygon points={area} fill="var(--primary)" opacity="0.12" />
             <polyline points={line} fill="none" stroke="var(--primary)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           </svg>
@@ -59,55 +68,57 @@ function RevenueChart({ data }: { data: { day: string; cents: number }[] }) {
 
 export default async function AnalyticsPage() {
   const a = await getAnalytics()
+  const t = await getT()
 
   return (
     <div className="space-y-8">
-      <PageHeader marker="analytics" title="Analytics" meta="Performance breakdowns" />
+      <PageHeader marker={t('analytics')} title={t('Analytics')} meta={t('Performance breakdowns')} />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <MetricCard label="Avg order value" value={formatCents(a.avgOrderValueCents)} />
-        <MetricCard label="Refund rate" value={`${a.refundRatePct}%`} />
-        <MetricCard label="Repeat customer rate" value={`${a.repeatCustomerRatePct}%`} />
+        <MetricCard label={t('Avg order value')} value={formatCents(a.avgOrderValueCents)} />
+        <MetricCard label={t('Refund rate')} value={`${a.refundRatePct}%`} />
+        <MetricCard label={t('Repeat customer rate')} value={`${a.repeatCustomerRatePct}%`} />
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>revenue over time</SectionLabel>
-        <RevenueChart data={a.revenueByDay} />
+        <SectionLabel>{t('revenue over time')}</SectionLabel>
+        <RevenueChart data={a.revenueByDay} t={t} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-3">
-          <SectionLabel>sales by product</SectionLabel>
+          <SectionLabel>{t('sales by product')}</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.salesByProduct} empty="No paid sales yet, so nothing to split by product." />
+              <BarList t={t} bars={a.salesByProduct} empty={t('No paid sales yet, so nothing to split by product.')} />
             </CardContent>
           </Card>
         </div>
         <div className="space-y-3">
-          <SectionLabel>sales by worker</SectionLabel>
+          <SectionLabel>{t('sales by worker')}</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.salesByWorker} empty="No sales from claimed deals yet." />
+              <BarList t={t} bars={a.salesByWorker} empty={t('No sales from claimed deals yet.')} />
             </CardContent>
           </Card>
         </div>
         <div className="space-y-3">
-          <SectionLabel>revenue by coach</SectionLabel>
+          <SectionLabel>{t('revenue by coach')}</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.revenueByCoach} empty="No coach has brought in a sale yet." />
+              <BarList t={t} bars={a.revenueByCoach} empty={t('No coach has brought in a sale yet.')} />
             </CardContent>
           </Card>
         </div>
         <div className="space-y-3">
-          <SectionLabel>lost-deal reasons</SectionLabel>
+          <SectionLabel>{t('lost-deal reasons')}</SectionLabel>
           <Card>
             <CardContent className="py-5">
               <BarList
-                bars={a.lostReasons.map((b) => ({ ...b, label: titleCase(b.label) }))}
+                t={t}
+                bars={a.lostReasons.map((b) => ({ ...b, label: t(titleCase(b.label)) }))}
                 money={false}
-                empty="No deals have been lost with a reason yet."
+                empty={t('No deals have been lost with a reason yet.')}
               />
             </CardContent>
           </Card>

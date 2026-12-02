@@ -5,26 +5,28 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { claimDeal } from '@/lib/actions/workers'
 import { Button } from '@/components/ui/button'
+import { useT } from '@/lib/i18n/client'
 
 export function ClaimButton({ leadId, assigned }: { leadId: string; assigned: string | null }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
 
   function claim() {
     startTransition(async () => {
       try {
         await claimDeal(leadId)
-        toast.success('Deal claimed')
+        toast.success(t('Deal claimed'))
         router.refresh()
       } catch {
-        toast.error('Could not claim')
+        toast.error(t('Could not claim'))
       }
     })
   }
 
   return (
     <Button size="sm" variant={assigned ? 'ghost' : 'outline'} onClick={claim} disabled={pending}>
-      {assigned ? 'Reassign to me' : 'Claim'}
+      {assigned ? t('Reassign to me') : t('Claim')}
     </Button>
   )
 }

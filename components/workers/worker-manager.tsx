@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { actionErrorMessage } from '@/lib/action-error'
+import { useT } from '@/lib/i18n/client'
 
 const ROLE_ITEMS = [
   { value: 'worker', label: 'Worker' },
@@ -39,6 +40,8 @@ const ROLE_ITEMS = [
 
 export function AddWorkerDialog() {
   const router = useRouter()
+  const t = useT()
+  const roleItems = ROLE_ITEMS.map((r) => ({ value: r.value, label: t(r.label) }))
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [name, setName] = useState('')
@@ -47,65 +50,65 @@ export function AddWorkerDialog() {
   const [role, setRole] = useState<'admin' | 'manager' | 'worker'>('worker')
 
   function submit() {
-    if (!name.trim()) return toast.error('Name is required')
+    if (!name.trim()) return toast.error(t('Name is required'))
     startTransition(async () => {
       try {
         await createWorker({ displayName: name, email: email || null, role, discordUserId: discordId || null })
-        toast.success('Worker added')
+        toast.success(t('Worker added'))
         setOpen(false)
         setName('')
         setEmail('')
         router.refresh()
       } catch (e) {
-        toast.error(actionErrorMessage(e, 'Could not add the worker'))
+        toast.error(actionErrorMessage(e, t('Could not add the worker')))
       }
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button>Add worker</Button>} />
+      <DialogTrigger render={<Button>{t('Add worker')}</Button>} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New worker</DialogTitle>
+          <DialogTitle>{t('New worker')}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="w-name">Name *</Label>
+            <Label htmlFor="w-name">{t('Name')} *</Label>
             <Input id="w-name" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="w-email">Email</Label>
+            <Label htmlFor="w-email">{t('Email')}</Label>
             <Input id="w-email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="w-discord">Discord user id (for Login with Discord)</Label>
-            <Input id="w-discord" value={discordId} onChange={(e) => setDiscordId(e.target.value)} placeholder="optional" />
+            <Label htmlFor="w-discord">{t('Discord user id (for Login with Discord)')}</Label>
+            <Input id="w-discord" value={discordId} onChange={(e) => setDiscordId(e.target.value)} placeholder={t('optional')} />
           </div>
           <div className="space-y-1.5">
-            <Label>Role</Label>
+            <Label>{t('Role')}</Label>
             <Select
-              items={ROLE_ITEMS}
+              items={roleItems}
               value={role}
               onValueChange={(v) => setRole((v ?? 'worker') as 'admin' | 'manager' | 'worker')}
             >
-              <SelectTrigger aria-label="Role">
+              <SelectTrigger aria-label={t('Role')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="worker">Worker</SelectItem>
-                <SelectItem value="manager">Manager</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="worker">{t('Worker')}</SelectItem>
+                <SelectItem value="manager">{t('Manager')}</SelectItem>
+                <SelectItem value="admin">{t('Admin')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button onClick={submit} disabled={pending}>
-            {pending ? 'Adding…' : 'Add worker'}
+            {pending ? t('Adding…') : t('Add worker')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -127,6 +130,8 @@ export function WorkerRowActions({
   hasCode?: boolean
 }) {
   const router = useRouter()
+  const t = useT()
+  const roleItems = ROLE_ITEMS.map((r) => ({ value: r.value, label: t(r.label) }))
   const [pending, startTransition] = useTransition()
   const [code, setCode] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'rotate' | 'disable' | null>(null)
@@ -135,10 +140,10 @@ export function WorkerRowActions({
     startTransition(async () => {
       try {
         await setWorkerActive(id, !active)
-        toast.success(active ? 'Worker disabled' : 'Worker enabled')
+        toast.success(active ? t('Worker disabled') : t('Worker enabled'))
         router.refresh()
       } catch (e) {
-        toast.error(actionErrorMessage(e, active ? 'Could not disable the worker' : 'Could not enable the worker'))
+        toast.error(actionErrorMessage(e, active ? t('Could not disable the worker') : t('Could not enable the worker')))
       }
     })
   }
@@ -149,7 +154,7 @@ export function WorkerRowActions({
         await setWorkerRole(id, next as 'admin' | 'manager' | 'worker')
         router.refresh()
       } catch (e) {
-        toast.error(actionErrorMessage(e, 'Could not change the role'))
+        toast.error(actionErrorMessage(e, t('Could not change the role')))
       }
     })
   }
@@ -159,23 +164,23 @@ export function WorkerRowActions({
         setCode(await generateWorkerCode(id))
         router.refresh()
       } catch (e) {
-        toast.error(actionErrorMessage(e, 'Could not make a new login code'))
+        toast.error(actionErrorMessage(e, t('Could not make a new login code')))
       }
     })
   }
 
   if (isLocalAdmin) {
-    return <span className="text-xs text-muted-foreground">System admin</span>
+    return <span className="text-xs text-muted-foreground">{t('System admin')}</span>
   }
 
   return (
     <div className="flex items-center justify-end gap-2">
-      <Select items={ROLE_ITEMS} value={role} onValueChange={changeRole} disabled={pending}>
-        <SelectTrigger aria-label="Role" className="h-8 w-[104px]">
+      <Select items={roleItems} value={role} onValueChange={changeRole} disabled={pending}>
+        <SelectTrigger aria-label={t('Role')} className="h-8 w-[104px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {ROLE_ITEMS.map((r) => (
+          {roleItems.map((r) => (
             <SelectItem key={r.value} value={r.value}>
               {r.label}
             </SelectItem>
@@ -188,7 +193,7 @@ export function WorkerRowActions({
         onClick={() => (hasCode ? setConfirm('rotate') : rotate())}
         disabled={pending}
       >
-        {hasCode ? 'New login code' : 'Login code'}
+        {hasCode ? t('New login code') : t('Login code')}
       </Button>
       <Button
         size="sm"
@@ -196,7 +201,7 @@ export function WorkerRowActions({
         onClick={() => (active ? setConfirm('disable') : toggleActive())}
         disabled={pending}
       >
-        {active ? 'Disable' : 'Enable'}
+        {active ? t('Disable') : t('Enable')}
       </Button>
 
       <ConfirmDialog
@@ -204,10 +209,10 @@ export function WorkerRowActions({
         onOpenChange={(o) => !o && setConfirm(null)}
         description={
           confirm === 'disable'
-            ? 'Are you sure? Their current login stops working until you enable them again.'
-            : 'Are you sure? Their current login stops working.'
+            ? t('Are you sure? Their current login stops working until you enable them again.')
+            : t('Are you sure? Their current login stops working.')
         }
-        confirmLabel={confirm === 'disable' ? 'Disable worker' : 'Make a new code'}
+        confirmLabel={confirm === 'disable' ? t('Disable worker') : t('Make a new code')}
         destructive
         pending={pending}
         onConfirm={() => (confirm === 'disable' ? toggleActive() : rotate())}
@@ -216,10 +221,11 @@ export function WorkerRowActions({
       <Dialog open={code != null} onOpenChange={(o) => !o && setCode(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Login code</DialogTitle>
+            <DialogTitle>{t('Login code')}</DialogTitle>
             <DialogDescription>
-              Give this to the worker. They sign in with it at the login screen. It is shown only once
-              and cannot be looked up later. If it gets lost, make a new one.
+              {t(
+                'Give this to the worker. They sign in with it at the login screen. It is shown only once and cannot be looked up later. If it gets lost, make a new one.'
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border bg-muted px-4 py-3 text-center font-mono text-xl tracking-[0.25em]">

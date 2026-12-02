@@ -19,24 +19,24 @@ import { AssignCoachControl } from '@/components/orders/assign-coach-control'
 import { InventoryAttach } from '@/components/inventory/inventory-attach'
 import { PageHeader } from '@/components/page-header'
 import { fmtDate as formatDate } from '@/lib/dates'
+import { getLang } from '@/lib/i18n/server'
+import { makeT } from '@/lib/i18n/core'
 
-const NONE = <span className="text-muted-foreground/60">None</span>
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
+function Row({ label, value, none }: { label: string; value: React.ReactNode; none: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="text-right tabular-nums">{value ?? NONE}</span>
+      <span className="text-right tabular-nums">{value ?? none}</span>
     </div>
   )
 }
 
-function fmtDate(d: Date | string | null | undefined): React.ReactNode {
-  return d ? formatDate(d) : NONE
-}
-
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const lang = await getLang()
+  const t = makeT(lang)
+  const NONE = <span className="text-muted-foreground/60">{t('None')}</span>
+  const fmtDate = (d: Date | string | null | undefined): React.ReactNode => (d ? formatDate(d, lang) : NONE)
 
   const order = await db.query.orders.findFirst({
     where: eq(orders.id, id),
@@ -62,14 +62,14 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   return (
     <div className="space-y-6">
       <PageHeader
-        back={{ href: '/orders', label: 'Orders' }}
-        marker="order"
+        back={{ href: '/orders', label: t('Orders') }}
+        marker={t('order')}
         title={order.package}
         meta={
           <span className="inline-flex flex-wrap items-center justify-center gap-2">
             <OrderStatusBadge status={order.status} />
             <span>{formatCents(order.priceCents)}</span>
-            <span>{order.paidAt ? `Paid ${formatDate(order.paidAt)}` : 'Not paid yet'}</span>
+            <span>{order.paidAt ? t('Paid {date}', { date: formatDate(order.paidAt, lang) }) : t('Not paid yet')}</span>
             {order.lead && (
               <Link href={`/tickets/${order.leadId}`} className="hover:text-foreground hover:underline">
                 DEAL-{order.lead.dealNumber}
@@ -81,22 +81,22 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
       <div className="flex flex-wrap justify-center gap-4 text-sm text-muted-foreground">
         <span>
-          Customer:{' '}
+          {t('Customer:')}{' '}
           <Link href={`/customers/${order.customerId}`} className="text-foreground hover:underline">
             {order.customer?.discordUsername}
           </Link>
         </span>
         {admin ? (
           <span className="flex items-center gap-2">
-            Coach:
+            {t('Coach:')}
             <AssignCoachControl orderId={order.id} coachId={order.sourceCoachId} coaches={coachList} />
           </span>
         ) : (
-          order.sourceCoach && <span>Coach: {order.sourceCoach.name}</span>
+          order.sourceCoach && <span>{t('Coach:')} {order.sourceCoach.name}</span>
         )}
         {order.lead && (
           <span>
-            Origin ticket:{' '}
+            {t('Origin ticket:')}{' '}
             <Link href={`/tickets/${order.leadId}`} className="text-foreground hover:underline">
               {order.lead.discordUsername}
             </Link>
@@ -108,18 +108,18 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         {admin && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Financials</CardTitle>
+              <CardTitle className="text-base">{t('Financials')}</CardTitle>
             </CardHeader>
             <CardContent>
-              <Row label="Price" value={formatCents(order.priceCents)} />
-              <Row label={`Supplier payout (${SUPPLIER_PCT})`} value={formatCents(order.supplierPayoutCents)} />
-              <Row label={`Service (${SERVICE_PCT})`} value={formatCents(order.serviceFeeCents ?? 0)} />
-              <Row label={`Profit (${PROFIT_PCT})`} value={formatCents(order.profitCents)} />
-              <Row label="Commission" value={formatCents(order.commissionCents)} />
-              <Row label="Net profit" value={formatCents(order.netProfitCents ?? 0)} />
+              <Row none={NONE} label={t('Price')} value={formatCents(order.priceCents)} />
+              <Row none={NONE} label={t('Supplier payout ({pct})', { pct: SUPPLIER_PCT })} value={formatCents(order.supplierPayoutCents)} />
+              <Row none={NONE} label={t('Service ({pct})', { pct: SERVICE_PCT })} value={formatCents(order.serviceFeeCents ?? 0)} />
+              <Row none={NONE} label={t('Profit ({pct})', { pct: PROFIT_PCT })} value={formatCents(order.profitCents)} />
+              <Row none={NONE} label={t('Commission')} value={formatCents(order.commissionCents)} />
+              <Row none={NONE} label={t('Net profit')} value={formatCents(order.netProfitCents ?? 0)} />
               {commissionExceedsProfit(order) && (
                 <p className="mt-2 rounded-md bg-rose-100 px-2 py-1.5 text-xs text-rose-800 dark:bg-rose-950 dark:text-rose-300">
-                  Commission is higher than profit, so this sale loses money.
+                  {t('Commission is higher than profit, so this sale loses money.')}
                 </p>
               )}
             </CardContent>
@@ -129,7 +129,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         {admin && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Inventory</CardTitle>
+              <CardTitle className="text-base">{t('Inventory')}</CardTitle>
             </CardHeader>
             <CardContent>
               <InventoryAttach orderId={order.id} attached={attachedInv} available={availableInv} />
@@ -139,10 +139,10 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Payment</CardTitle>
+            <CardTitle className="text-base">{t('Payment')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Row label="Paid at" value={fmtDate(order.paidAt)} />
+            <Row none={NONE} label={t('Paid at')} value={fmtDate(order.paidAt)} />
             <OrderPaymentForm
               orderId={order.id}
               paymentMethod={order.paymentMethod}
@@ -155,11 +155,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Fulfillment</CardTitle>
+            <CardTitle className="text-base">{t('Fulfillment')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Row label="Delivery status" value={titleCase(order.deliveryStatus)} />
-            <Row label="Delivered at" value={fmtDate(order.deliveredAt)} />
+            <Row none={NONE} label={t('Delivery status')} value={t(titleCase(order.deliveryStatus))} />
+            <Row none={NONE} label={t('Delivered at')} value={fmtDate(order.deliveredAt)} />
             {!isDelivered && <MarkDeliveredButton orderId={order.id} />}
             <OrderProofForm orderId={order.id} proofUrl={order.deliveryProofUrl ?? ''} />
             <BuyerConfirmToggle
@@ -172,59 +172,59 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Warranty</CardTitle>
+            <CardTitle className="text-base">{t('Warranty')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center justify-between py-1.5 text-sm">
-              <span className="text-muted-foreground">State</span>
+              <span className="text-muted-foreground">{t('State')}</span>
               {wstate === 'none' ? (
-                <span className="text-muted-foreground">Not delivered</span>
+                <span className="text-muted-foreground">{t('Not delivered')}</span>
               ) : (
                 <span className="flex items-center gap-2">
                   <WarrantyBadge state={wstate} />
                   {wstate !== 'expired' && (
                     <span className="text-xs text-muted-foreground">
-                      {daysUntil(order.warrantyEnd)}d left
+                      {t('{days}d left', { days: daysUntil(order.warrantyEnd) ?? 0 })}
                     </span>
                   )}
                 </span>
               )}
             </div>
-            <Row label="Warranty days" value={order.warrantyDays} />
-            <Row label="Start" value={fmtDate(order.warrantyStart)} />
-            <Row label="End" value={fmtDate(order.warrantyEnd)} />
+            <Row none={NONE} label={t('Warranty days')} value={order.warrantyDays} />
+            <Row none={NONE} label={t('Start')} value={fmtDate(order.warrantyStart)} />
+            <Row none={NONE} label={t('End')} value={fmtDate(order.warrantyEnd)} />
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Status</CardTitle>
+            <CardTitle className="text-base">{t('Status')}</CardTitle>
           </CardHeader>
           <CardContent>
             <OrderStatusChanger orderId={order.id} status={order.status} />
             <p className="mt-2 text-xs text-muted-foreground">
-              Use &quot;Mark delivered&quot; under Fulfillment once the buyer has it. That also starts the warranty.
+              {t('Use "Mark delivered" under Fulfillment once the buyer has it. That also starts the warranty.')}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Issues</CardTitle>
+            <CardTitle className="text-base">{t('Issues')}</CardTitle>
             <ReportIssueDialog orderId={order.id} />
           </CardHeader>
           <CardContent>
             {orderIssues.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No issues.</p>
+              <p className="text-sm text-muted-foreground">{t('No issues.')}</p>
             ) : (
               <ul className="space-y-2 text-sm">
                 {orderIssues.map((iss) => (
                   <li key={iss.id} className="flex items-center justify-between gap-3">
                     <Link href="/issues" className="hover:underline">
-                      {iss.issueType ? titleCase(iss.issueType) : 'Issue'}
+                      {iss.issueType ? t(titleCase(iss.issueType)) : t('Issue')}
                     </Link>
                     <span className="text-muted-foreground">
-                      {iss.resolvedAt ? 'Resolved' : titleCase(iss.replacementStatus)}
+                      {iss.resolvedAt ? t('Resolved') : t(titleCase(iss.replacementStatus))}
                     </span>
                   </li>
                 ))}

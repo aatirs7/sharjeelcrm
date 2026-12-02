@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { ArrowUp, Bot, RotateCcw, X } from 'lucide-react'
 import { askTheCrm } from '@/lib/actions/ops'
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n/client'
 
 interface Turn {
   q: string
@@ -29,6 +30,7 @@ const STARTERS = [
  */
 export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
   const pathname = usePathname()
+  const tr = useT()
   const [open, setOpen] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([])
   const [q, setQ] = useState('')
@@ -73,7 +75,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
         const r = await askTheCrm(question, turns.slice(-6).map((t) => ({ q: t.q, a: t.a })))
         setTurns((t) => [...t, { q: question, a: r.answer, ok: r.ok, lookups: r.lookups }])
       } catch {
-        setTurns((t) => [...t, { q: question, a: 'Something went wrong. Try again.', ok: false, lookups: [] }])
+        setTurns((t) => [...t, { q: question, a: tr('Something went wrong. Try again.'), ok: false, lookups: [] }])
       } finally {
         setAsking(null)
       }
@@ -85,7 +87,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={open ? 'Close the assistant' : 'Ask the CRM assistant'}
+        aria-label={open ? tr('Close the assistant') : tr('Ask the CRM assistant')}
         className={cn(
           'fixed bottom-5 right-5 z-50 grid size-13 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-background transition hover:scale-105 active:scale-95',
           open && 'rotate-90',
@@ -97,7 +99,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
       {open && (
         <div
           role="dialog"
-          aria-label="CRM assistant"
+          aria-label={tr('CRM assistant')}
           className="fixed bottom-22 right-5 z-50 flex h-[min(36rem,calc(100dvh-8rem))] w-[min(25rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl animate-in fade-in-0 slide-in-from-bottom-3"
         >
           <div className="flex items-center gap-3 border-b px-4 py-3">
@@ -105,15 +107,15 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
               <Bot className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold">CRM assistant</div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">answers from your live data</div>
+              <div className="text-sm font-semibold">{tr('CRM assistant')}</div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{tr('answers from your live data')}</div>
             </div>
             {turns.length > 0 && (
               <button
                 type="button"
                 onClick={() => setTurns([])}
-                aria-label="Start a new chat"
-                title="New chat"
+                aria-label={tr('Start a new chat')}
+                title={tr('New chat')}
                 className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <RotateCcw className="size-4" />
@@ -124,22 +126,22 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
           <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
             {!aiOn ? (
               <p className="pt-8 text-center text-sm text-muted-foreground">
-                The assistant needs a Claude API key. The owner can add one under Settings, Operations.
+                {tr('The assistant needs a Claude API key. The owner can add one under Settings, Operations.')}
               </p>
             ) : turns.length === 0 && !asking ? (
               <div className="space-y-3 pt-2">
                 <p className="text-sm text-muted-foreground">
-                  Ask me anything about your deals, orders, tickets, customers, coaches or payouts. I only answer from what is in the CRM.
+                  {tr('Ask me anything about your deals, orders, tickets, customers, coaches or payouts. I only answer from what is in the CRM.')}
                 </p>
                 <div className="flex flex-col gap-1.5">
                   {STARTERS.map((s) => (
                     <button
                       key={s}
                       type="button"
-                      onClick={() => send(s)}
+                      onClick={() => send(tr(s))}
                       className="rounded-lg border bg-card/60 px-3 py-2 text-left text-sm transition hover:border-foreground/20"
                     >
-                      {s}
+                      {tr(s)}
                     </button>
                   ))}
                 </div>
@@ -153,7 +155,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
                       {t.a}
                       {t.lookups.length > 0 && (
                         <span className="mt-2 block font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
-                          from {[...new Set(t.lookups)].join(' · ')}
+                          {tr('from')} {[...new Set(t.lookups)].join(' · ')}
                         </span>
                       )}
                     </Bubble>
@@ -163,7 +165,7 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
                   <div className="space-y-2">
                     <Bubble side="me">{asking}</Bubble>
                     <Bubble side="bot">
-                      <span className="inline-flex gap-1" aria-label="Thinking">
+                      <span className="inline-flex gap-1" aria-label={tr('Thinking')}>
                         <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
                         <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
                         <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground" />
@@ -195,14 +197,14 @@ export function AssistantWidget({ aiOn }: { aiOn: boolean }) {
               rows={1}
               maxLength={500}
               disabled={!aiOn}
-              placeholder={aiOn ? 'Ask a question…' : 'Not set up yet'}
-              aria-label="Your question"
+              placeholder={aiOn ? tr('Ask a question…') : tr('Not set up yet')}
+              aria-label={tr('Your question')}
               className="max-h-28 min-h-10 flex-1 resize-none rounded-xl border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary/50"
             />
             <button
               type="submit"
               disabled={!aiOn || pending || q.trim().length < 2}
-              aria-label="Send"
+              aria-label={tr('Send')}
               className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition disabled:opacity-40"
             >
               <ArrowUp className="size-4" />

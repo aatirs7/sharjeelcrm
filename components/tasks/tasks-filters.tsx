@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import { taskStatus, taskType } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import {
   Select,
   SelectContent,
@@ -14,6 +15,7 @@ import {
 export function TasksFilters({ status, type }: { status: string; type: string }) {
   const router = useRouter()
   const params = useSearchParams()
+  const t = useT()
 
   function setParam(key: string, value: string) {
     const next = new URLSearchParams(params.toString())
@@ -24,8 +26,8 @@ export function TasksFilters({ status, type }: { status: string; type: string })
   }
 
   const groups = [
-    { key: 'status', value: status, label: 'All statuses', aria: 'Filter by status', options: taskStatus.enumValues },
-    { key: 'type', value: type, label: 'All types', aria: 'Filter by task type', options: taskType.enumValues },
+    { key: 'status', value: status, label: t('All statuses'), aria: t('Filter by status'), options: taskStatus.enumValues },
+    { key: 'type', value: type, label: t('All types'), aria: t('Filter by task type'), options: taskType.enumValues },
   ]
 
   return (
@@ -35,7 +37,7 @@ export function TasksFilters({ status, type }: { status: string; type: string })
           key={g.key}
           items={[
             { value: 'all', label: g.label },
-            ...g.options.map((o) => ({ value: o, label: titleCase(o) })),
+            ...g.options.map((o) => ({ value: o, label: t(titleCase(o)) })),
           ]}
           value={g.value}
           onValueChange={(v) => setParam(g.key, v ?? 'all')}
@@ -47,7 +49,7 @@ export function TasksFilters({ status, type }: { status: string; type: string })
             <SelectItem value="all">{g.label}</SelectItem>
             {g.options.map((o) => (
               <SelectItem key={o} value={o}>
-                {titleCase(o)}
+                {t(titleCase(o))}
               </SelectItem>
             ))}
           </SelectContent>

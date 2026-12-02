@@ -18,11 +18,12 @@ export type Capability =
   | 'audit'
   | 'fraud'
   | 'leaderboard'
+  | 'partners' // Partner Hub: profiles, content review, rewards, notes, tasks
 
 const MATRIX: Record<Role, Capability[]> = {
-  owner: ['deals', 'financials', 'coaches', 'payouts', 'workers', 'settings', 'products', 'audit', 'fraud', 'leaderboard'],
-  admin: ['deals', 'financials', 'coaches', 'payouts', 'products', 'audit', 'fraud', 'leaderboard'],
-  manager: ['deals', 'products', 'leaderboard'],
+  owner: ['deals', 'financials', 'coaches', 'payouts', 'workers', 'settings', 'products', 'audit', 'fraud', 'leaderboard', 'partners'],
+  admin: ['deals', 'financials', 'coaches', 'payouts', 'products', 'audit', 'fraud', 'leaderboard', 'partners'],
+  manager: ['deals', 'products', 'leaderboard', 'partners'],
   worker: ['deals'],
   coach: [],
 }
@@ -31,7 +32,7 @@ export const STAFF_ROLES: Role[] = ['owner', 'admin', 'manager', 'worker']
 export const isStaffRole = (r: Role | undefined | null): boolean => !!r && STAFF_ROLES.includes(r)
 
 export const ALL_CAPABILITIES: Capability[] = [
-  'deals', 'financials', 'coaches', 'payouts', 'workers', 'settings', 'products', 'audit', 'fraud', 'leaderboard',
+  'deals', 'financials', 'coaches', 'payouts', 'workers', 'settings', 'products', 'audit', 'fraud', 'leaderboard', 'partners',
 ]
 
 export function can(role: Role | undefined | null, cap: Capability): boolean {
@@ -85,6 +86,7 @@ export function capabilityForPath(pathname: string): Capability {
     ['/fraud', 'fraud'],
     ['/content', 'coaches'],
     ['/leaderboard', 'leaderboard'],
+    ['/partners', 'partners'],
     ['/tickets', 'deals'],
     ['/operations', 'deals'],
     ['/orders', 'deals'],

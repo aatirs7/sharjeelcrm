@@ -1,0 +1,232 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { desc, eq } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { coaches, leads, partnerContent, partnerNotes, partnerProfiles, partnerRewards, partnerTasks, reps } from '@/lib/db/schema'
+import { attentionFor, nyMonth, partnerRows } from '@/lib/partners/core'
+import { statusLabel, tierLabel, REWARD_STATUS } from '@/lib/partners/labels'
+import { getT } from '@/lib/i18n/server'
+import { hasCapability } from '@/lib/auth'
+import { opsAiAvailable } from '@/lib/ops/assistant-access'
+import { formatCents } from '@/lib/money'
+import { fmtDate, fmtDateTime } from '@/lib/dates'
+import { PageHeader, SectionLabel } from '@/components/page-header'
+import { MetricCard } from '@/components/dashboard/metric-card'
+import { ProfileForm } from '@/components/partners/profile-form'
+import { ContentReview } from '@/components/partners/content-review'
+import { TaskBoard } from '@/components/partners/task-board'
+import { AccessButtons, AddContentForm, MessageDrafter, NoteForm } from '@/components/partners/partner-actions'
+import { cn } from '@/lib/utils'
+
+export const dynamic = 'force-dynamic'
+
+export default async function PartnerPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound()
+  const t = await getT()
+  const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, id) })
+  if (!coach) notFound()
+  const month = nyMonth()
+  const [rows, profile, content, notes, rewards, tasks, staffRows, recentDeals, canPay, aiOn] = await Promise.all([
+    partnerRows(month),
+    db.query.partnerProfiles.findFirst({ where: eq(partnerProfiles.coachId, id) }),
+    db.select().from(partnerContent).where(eq(partnerContent.coachId, id)).orderBy(desc(partnerContent.createdAt)).limit(60),
+    db.select().from(partnerNotes).where(eq(partnerNotes.coachId, id)).orderBy(desc(partnerNotes.createdAt)).limit(50),
+    db.select().from(partnerRewards).where(eq(partnerRewards.coachId, id)).orderBy(desc(partnerRewards.month)).limit(12),
+    db.select().from(partnerTasks).where(eq(partnerTasks.coachId, id)).orderBy(partnerTasks.status, partnerTasks.dueOn),
+    db.select({ id: reps.id, name: reps.displayName }).from(reps).where(eq(reps.active, true)),
+    db.select().from(leads).where(eq(leads.sourceCoachId, id)).orderBy(desc(leads.createdAt)).limit(10),
+    hasCapability('payouts'),
+    opsAiAvailable(),
+  ])
+  const r = rows.find((x) => x.id === id)!
+  const attention = attentionFor([r])
+  const staff = staffRows.map((s) => ({ id: s.id, name: s.name ?? s.id }))
+  const status = coach.status === 'active' ? r.hubStatus : coach.status
+  const conversion = r.referralsAllTime ? Math.round((r.salesAllTime / r.referralsAllTime) * 100) : null
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        back={{ href: '/partners', label: t('partner hub') }}
+        marker={coach.promoCode ?? t('partner')}
+        title={r.name}
+        meta={[t(statusLabel(status)), t(tierLabel(r.tier)), r.hasLogin ? t('Can log in') : t('No login yet'), `${formatCents(r.commissionPerSaleCents)} ${t('per sale')}`].join(' · ')}
+        action={<AccessButtons coachId={id} access={coach.status} />}
+      />
+
+      {attention.length > 0 && (
+        <div className="mx-auto max-w-3xl space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+          {attention.map((a, i) => (
+            <p key={i} className="text-sm">
+              ● {t(a.detail, a.values)}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard label={t('Sales this month')} value={r.salesThisMonth} sub={t('{n} all time', { n: r.salesAllTime })} />
+        <MetricCard label={t('Referred tickets')} value={r.referralsAllTime} sub={conversion != null ? t('{n}% bought', { n: conversion }) : t('none yet')} />
+        <MetricCard label={t('Videos this month')} value={r.requirement ? `${r.contentThisMonth}/${r.requirement}` : r.contentThisMonth} sub={r.contentPending ? t('{n} waiting for review', { n: r.contentPending }) : t('approved')} />
+        {canPay ? (
+          <MetricCard label={t('Ready to pay')} value={formatCents(r.readyCents)} sub={t('{hold} in hold · {paid} paid', { hold: formatCents(r.holdCents), paid: formatCents(r.paidCents) })} />
+        ) : (
+          <MetricCard label={t('Monthly reward')} value={r.rewardThisMonth ? t(REWARD_STATUS[r.rewardThisMonth] ?? r.rewardThisMonth) : t('None')} />
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <div className="space-y-6 lg:col-span-3">
+          <div className="rounded-xl border bg-card p-5">
+            <ProfileForm
+              coachId={id}
+              staff={staff}
+              canEditCommission={canPay}
+              initial={{
+                fullName: profile?.fullName ?? '',
+                email: profile?.email ?? '',
+                country: profile?.country ?? '',
+                businessName: profile?.businessName ?? '',
+                category: profile?.category ?? '',
+                hubStatus: profile?.hubStatus ?? 'active',
+                partnerTier: profile?.partnerTier ?? 'affiliate',
+                managerRepId: profile?.managerRepId ?? null,
+                socials: profile?.socials ?? {},
+                linkInBioStatus: profile?.linkInBioStatus ?? 'not_required',
+                linkInBioSource: profile?.linkInBioSource ?? '',
+                requirements: profile?.requirements ?? [],
+                rewardEligible: profile?.rewardEligible ?? false,
+                rewardTerms: profile?.rewardTerms ?? '',
+                partnershipStart: profile?.partnershipStart ?? '',
+                contractStart: profile?.contractStart ?? '',
+                contractEnd: profile?.contractEnd ?? '',
+                nextReview: profile?.nextReview ?? '',
+                nextFollowUp: profile?.nextFollowUp ?? '',
+                specialTerms: profile?.specialTerms ?? '',
+                agreementText: profile?.agreementText ?? '',
+                commissionDollars: coach.commissionCents != null ? (coach.commissionCents / 100).toString() : '',
+              }}
+            />
+          </div>
+
+          <section className="space-y-3">
+            <SectionLabel>{t('videos')}</SectionLabel>
+            <AddContentForm coachId={id} />
+            <ContentReview
+              compact
+              items={content.map((c) => ({
+                id: c.id,
+                partnerId: c.coachId,
+                partner: r.name,
+                platform: c.platform,
+                url: c.url,
+                publishedOn: c.publishedOn,
+                description: c.description,
+                campaign: c.campaign,
+                status: c.status,
+                feedback: c.feedback,
+                submittedAt: c.createdAt.toISOString(),
+                submittedBy: c.submittedBy,
+              }))}
+            />
+          </section>
+        </div>
+
+        <div className="space-y-6 lg:col-span-2">
+          <section className="space-y-3 rounded-xl border bg-card p-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('message this partner')}</div>
+            <MessageDrafter coachId={id} aiOn={aiOn} />
+          </section>
+
+          <section className="space-y-3 rounded-xl border bg-card p-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('notes and contact history')}</div>
+            <NoteForm coachId={id} />
+            <ol className="space-y-3 border-t pt-3">
+              {notes.map((n) => (
+                <li key={n.id} className="text-sm">
+                  <div className="text-xs text-muted-foreground">
+                    {fmtDateTime(n.createdAt)} · {n.author === 'partner' ? t('partner') : n.author} · {t(n.kind.charAt(0).toUpperCase() + n.kind.slice(1))}
+                  </div>
+                  <p className="whitespace-pre-wrap">{n.body}</p>
+                </li>
+              ))}
+              {!notes.length && <li className="text-sm text-muted-foreground">{t('No notes yet.')}</li>}
+            </ol>
+            {(profile?.lastContactAt || profile?.nextFollowUp) && (
+              <p className="text-xs text-muted-foreground">
+                {profile?.lastContactAt && t('Last contact {date}', { date: fmtDate(profile.lastContactAt) })}
+                {profile?.lastContactAt && profile?.nextFollowUp && ' · '}
+                {profile?.nextFollowUp && t('Next follow-up {date}', { date: profile.nextFollowUp })}
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <SectionLabel>{t('tasks')}</SectionLabel>
+            <TaskBoard
+              fixedPartnerId={id}
+              partners={[]}
+              staff={staff}
+              tasks={tasks.map((x) => ({
+                id: x.id,
+                title: x.title,
+                description: x.description,
+                partnerId: x.coachId,
+                partner: r.name,
+                assignee: staff.find((s) => s.id === x.assigneeRepId)?.name ?? null,
+                assigneeRepId: x.assigneeRepId,
+                priority: x.priority,
+                dueOn: x.dueOn,
+                status: x.status,
+              }))}
+            />
+          </section>
+
+          <section className="space-y-2 rounded-xl border bg-card p-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('agreement')}</div>
+            {profile?.agreementAcceptedAt ? (
+              <p className="text-sm">
+                {t('Accepted by the partner on {date}.', { date: fmtDateTime(profile.agreementAcceptedAt) })}
+                {profile.agreementAcceptedText !== profile.agreementText && <span className="block text-amber-600">{t('The text has changed since they accepted it.')}</span>}
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">{profile?.agreementText ? t('Not accepted yet.') : t('No agreement written yet.')}</p>
+            )}
+          </section>
+
+          <section className="space-y-2 rounded-xl border bg-card p-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('monthly rewards')}</div>
+            {rewards.length ? (
+              rewards.map((w) => (
+                <p key={w.id} className="text-sm">
+                  {w.month}: {t(REWARD_STATUS[w.status] ?? w.status)}
+                  {w.package ? ` · ${w.package}` : ''}
+                  {w.approvedBy ? ` · ${w.approvedBy}` : ''}
+                </p>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('No rewards yet.')}</p>
+            )}
+          </section>
+
+          <section className="space-y-2 rounded-xl border bg-card p-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('latest referred tickets')}</div>
+            {recentDeals.length ? (
+              recentDeals.map((d) => (
+                <Link key={d.id} href={`/tickets/${d.id}`} className="flex justify-between text-sm hover:underline">
+                  <span>
+                    DEAL-{d.dealNumber} · {d.discordUsername}
+                  </span>
+                  <span className={cn('text-muted-foreground', d.status === 'payment_received' || d.status === 'completed' ? 'text-emerald-600' : '')}>{t(d.status.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()))}</span>
+                </Link>
+              ))
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('No referred tickets yet.')}</p>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  )
+}

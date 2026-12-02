@@ -17,13 +17,15 @@ import { TasksFilters } from '@/components/tasks/tasks-filters'
 import { PageHeader } from '@/components/page-header'
 import { ShowMore } from '@/components/show-more'
 import { fmtDateTime } from '@/lib/dates'
+import { getLang } from '@/lib/i18n/server'
+import { makeT, type Lang } from '@/lib/i18n/core'
 import { parseLimit, showingMeta } from '@/lib/list-limit'
 
-function dueLabel(dueAt: Date | string | null, open: boolean) {
+function dueLabel(dueAt: Date | string | null, open: boolean, lang: Lang) {
   if (!dueAt) return { text: '', overdue: false }
   const d = new Date(dueAt)
   const overdue = open && d.getTime() < Date.now()
-  return { text: fmtDateTime(d), overdue }
+  return { text: fmtDateTime(d, lang), overdue }
 }
 
 export default async function TasksPage({
@@ -32,6 +34,8 @@ export default async function TasksPage({
   searchParams: Promise<{ status?: string; type?: string; limit?: string }>
 }) {
   const params = await searchParams
+  const lang = await getLang()
+  const t = makeT(lang)
   const { status, type } = params
   const limit = parseLimit(params.limit)
 
@@ -55,7 +59,7 @@ export default async function TasksPage({
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="tasks" title="Tasks" meta={showingMeta(rows.length, total)} />
+      <PageHeader marker={t('tasks')} title={t('Tasks')} meta={showingMeta(rows.length, total, t)} />
 
       <TasksFilters status={status ?? 'all'} type={type ?? 'all'} />
 
@@ -63,53 +67,53 @@ export default async function TasksPage({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Task</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Due</TableHead>
-              <TableHead>Linked</TableHead>
-              <TableHead>Assigned</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{t('Task')}</TableHead>
+              <TableHead>{t('Type')}</TableHead>
+              <TableHead>{t('Due')}</TableHead>
+              <TableHead>{t('Linked')}</TableHead>
+              <TableHead>{t('Assigned')}</TableHead>
+              <TableHead className="text-right">{t('Actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                  No tasks match these filters.
+                  {t('No tasks match these filters.')}
                 </TableCell>
               </TableRow>
             )}
-            {rows.map((t) => {
-              const due = dueLabel(t.dueAt, t.status === 'open')
+            {rows.map((task) => {
+              const due = dueLabel(task.dueAt, task.status === 'open', lang)
               return (
-                <TableRow key={t.id} className={cn(t.status === 'done' && 'opacity-60')}>
-                  <TableCell className="font-medium">{t.title}</TableCell>
+                <TableRow key={task.id} className={cn(task.status === 'done' && 'opacity-60')}>
+                  <TableCell className="font-medium">{task.title}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {t.type ? titleCase(t.type) : <span className="text-muted-foreground/60">None</span>}
+                    {task.type ? t(titleCase(task.type)) : <span className="text-muted-foreground/60">{t('None')}</span>}
                   </TableCell>
                   <TableCell className={cn('text-sm', due.overdue && 'text-rose-600 dark:text-rose-400 font-medium')}>
-                    {due.text || <span className="text-muted-foreground/60">No due date</span>}
-                    {due.overdue && ' · overdue'}
-                    {t.status === 'snoozed' && ' · snoozed'}
+                    {due.text || <span className="text-muted-foreground/60">{t('No due date')}</span>}
+                    {due.overdue && ` · ${t('overdue')}`}
+                    {task.status === 'snoozed' && ` · ${t('snoozed')}`}
                   </TableCell>
                   <TableCell className="text-sm">
-                    {t.order ? (
-                      <Link href={`/orders/${t.orderId}`} className="hover:underline">
-                        {t.order.package}
+                    {task.order ? (
+                      <Link href={`/orders/${task.orderId}`} className="hover:underline">
+                        {task.order.package}
                       </Link>
-                    ) : t.lead ? (
-                      <Link href={`/tickets/${t.leadId}`} className="hover:underline">
-                        {t.lead.discordUsername}
+                    ) : task.lead ? (
+                      <Link href={`/tickets/${task.leadId}`} className="hover:underline">
+                        {task.lead.discordUsername}
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground/60">None</span>
+                      <span className="text-muted-foreground/60">{t('None')}</span>
                     )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {t.assignedRep?.displayName ?? t.assignedRep?.email ?? 'Unassigned'}
+                    {task.assignedRep?.displayName ?? task.assignedRep?.email ?? t('Unassigned')}
                   </TableCell>
                   <TableCell>
-                    <TaskRowActions taskId={t.id} status={t.status} />
+                    <TaskRowActions taskId={task.id} status={task.status} />
                   </TableCell>
                 </TableRow>
               )

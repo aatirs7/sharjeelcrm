@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table'
 import { PageHeader } from '@/components/page-header'
 import { titleCase } from '@/lib/labels'
+import { getT } from '@/lib/i18n/server'
 import { AddInventoryDialog, InventoryStatusSelect } from '@/components/inventory/inventory-forms'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,7 @@ const STATUS_CLASS: Record<string, string> = {
 }
 
 export default async function InventoryPage() {
+  const t = await getT()
   const [rows, productList] = await Promise.all([
     db
       .select({
@@ -46,9 +48,9 @@ export default async function InventoryPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        marker="inventory"
-        title="Inventory"
-        meta={`${counts.available ?? 0} available · ${rows.length} total`}
+        marker={t('inventory')}
+        title={t('Inventory')}
+        meta={t('{available} available · {total} total', { available: counts.available ?? 0, total: rows.length })}
         action={<AddInventoryDialog products={productList} />}
       />
 
@@ -56,17 +58,17 @@ export default async function InventoryPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Item</TableHead>
-              <TableHead>Product</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Set status</TableHead>
+              <TableHead>{t('Item')}</TableHead>
+              <TableHead>{t('Product')}</TableHead>
+              <TableHead>{t('Status')}</TableHead>
+              <TableHead>{t('Set status')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                  No stock yet. Add an item to track it.
+                  {t('No stock yet. Add an item to track it.')}
                 </TableCell>
               </TableRow>
             )}
@@ -76,8 +78,8 @@ export default async function InventoryPage() {
                   {r.label}
                   {r.notes && <div className="text-xs text-muted-foreground">{r.notes}</div>}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{r.productName ?? <span className="text-muted-foreground/60">None</span>}</TableCell>
-                <TableCell className={`text-sm ${STATUS_CLASS[r.status] ?? ''}`}>{titleCase(r.status)}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{r.productName ?? <span className="text-muted-foreground/60">{t('None')}</span>}</TableCell>
+                <TableCell className={`text-sm ${STATUS_CLASS[r.status] ?? ''}`}>{t(titleCase(r.status))}</TableCell>
                 <TableCell>
                   <InventoryStatusSelect id={r.id} status={r.status} />
                 </TableCell>

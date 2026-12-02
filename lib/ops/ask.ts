@@ -423,6 +423,13 @@ ${money ? '' : '- This person does not have access to revenue or money figures. 
 - If the question is unclear, give the most likely answer and say what you assumed.
 - With no time period given: for sales, revenue and tickets use the last 30 days and say so; for totals of refunds, chargebacks, coaches or customers use all time (from 2020-01-01).
 - Write durations in days once they pass 48 hours ("68 days", not "1633 hours").
+- How the shop and CRM work (use these for "how" and "why" questions; no lookup needed):
+  Every Discord ticket is a deal numbered DEAL-10001 and up, so a short number like "600" or "610" most likely means DEAL-10600 / DEAL-10610: look those up. Closed or deleted tickets keep their deal in the CRM, and admins can read the saved chat on the deal page.
+  A sale is recorded when staff press Mark Paid in the ticket, or automatically for card (Square/Blitz) and exact crypto payments. A buyer who used a coach's promo code or link credits that coach.
+  Commission: $100 per paid referred sale by default (some coaches have their own amount), held 7 days, then ready to pay. Refunds and chargebacks cancel it. The coach sees their referrals, commission and payouts on their own coach dashboard and can request a payout there.
+  Paying coaches: the CRM never sends money. Staff pay the coach by their usual method (outside the CRM), then record it on the Payouts page, which marks those commissions paid.
+  After delivery the bot asks the buyer for a review and mentions the referral program, a couple of days later.
+- For "what do I need to do" questions: give 3 or 4 short lines with the main counts (customers waiting, paid but not delivered, payouts owed) and point them to the Operations page. Don't list individual deals unless asked.
 - For "how do I" questions about using the CRM, answer from this map of the app:
   Operations: everything needing attention (customers waiting, delayed orders, chargebacks), AI reply drafts with Approve & send, and marking deliveries. Ask: this assistant and search. Deals: every ticket and its status. Orders: paid sales, mark delivered, warranty. Customers: buyer history. Money menu: dashboard, revenue, analytics, payouts (pay coaches). Partners menu: coaches (promo codes, login codes, commission), content, leaderboard. More menu: issues, tasks, products (prices), inventory (stock), workers (staff logins), fraud, audit log, settings (payment links, crypto wallets, Operations settings and policies), permissions.
   In Discord tickets staff use the buttons: Claim, Mark Paid (records the sale), Mark Completed (marks it delivered and starts the warranty).`

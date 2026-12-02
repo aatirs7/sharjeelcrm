@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { convertLeadToOrder } from '@/lib/actions/leads'
 import { paymentMethod } from '@/lib/db/schema'
 import { paymentMethodLabel } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import type { Coach } from '@/lib/db/schema'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -39,6 +40,7 @@ export function ConvertToOrderDialog({
   defaultPriceDollars: string
   defaultMethod?: string | null
 }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [pkg, setPkg] = useState(defaultPackage)
@@ -47,8 +49,8 @@ export function ConvertToOrderDialog({
   const [coachId, setCoachId] = useState<string>('none')
 
   function submit() {
-    if (!pkg.trim()) return toast.error('Package is required')
-    if (!price || Number(price) <= 0) return toast.error('Enter a valid price')
+    if (!pkg.trim()) return toast.error(t('Package is required'))
+    if (!price || Number(price) <= 0) return toast.error(t('Enter a valid price'))
     startTransition(async () => {
       try {
         // convertLeadToOrder redirects on success; a thrown redirect is expected.
@@ -63,29 +65,29 @@ export function ConvertToOrderDialog({
         if (err && typeof err === 'object' && 'digest' in err && String((err as { digest?: string }).digest).startsWith('NEXT_REDIRECT')) {
           return
         }
-        toast.error('Could not convert lead')
+        toast.error(t('Could not convert lead'))
       }
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button>Convert to order</Button>} />
+      <DialogTrigger render={<Button>{t('Convert to order')}</Button>} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Convert to order</DialogTitle>
+          <DialogTitle>{t('Convert to order')}</DialogTitle>
           <DialogDescription>
-            Creates a paid order and marks the ticket paid. Money is computed automatically.
+            {t('Creates a paid order and marks the ticket paid. Money is computed automatically.')}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="pkg">Package *</Label>
+            <Label htmlFor="pkg">{t('Package *')}</Label>
             <Input id="pkg" value={pkg} onChange={(e) => setPkg(e.target.value)} placeholder="Starter Shop" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="price">Price ($) *</Label>
+              <Label htmlFor="price">{t('Price ($) *')}</Label>
               <Input
                 id="price"
                 type="number"
@@ -95,7 +97,7 @@ export function ConvertToOrderDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Payment method</Label>
+              <Label>{t('Payment method')}</Label>
               <Select value={method} onValueChange={(v) => setMethod(v ?? 'paypal')}>
                 <SelectTrigger>
                   <SelectValue />
@@ -103,7 +105,7 @@ export function ConvertToOrderDialog({
                 <SelectContent>
                   {paymentMethod.enumValues.map((m) => (
                     <SelectItem key={m} value={m}>
-                      {paymentMethodLabel(m)}
+                      {t(paymentMethodLabel(m))}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -111,13 +113,13 @@ export function ConvertToOrderDialog({
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label>Coach (optional)</Label>
+            <Label>{t('Coach (optional)')}</Label>
             <Select value={coachId} onValueChange={(v) => setCoachId(v ?? 'none')}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">None</SelectItem>
+                <SelectItem value="none">{t('None')}</SelectItem>
                 {coaches.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.name} ({(Number(c.commissionRate) * 100).toFixed(0)}%)
@@ -129,10 +131,10 @@ export function ConvertToOrderDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button onClick={submit} disabled={pending}>
-            {pending ? 'Converting…' : 'Create order'}
+            {pending ? t('Converting…') : t('Create order')}
           </Button>
         </DialogFooter>
       </DialogContent>

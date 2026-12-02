@@ -18,6 +18,7 @@ import {
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { useT } from '@/lib/i18n/client'
 
 // Bump this key when there is a new tour so it auto-shows again.
 const SEEN_KEY = 'crm_whatsnew_v2'
@@ -88,6 +89,7 @@ const STEPS: Step[] = [
 
 export function WhatsNew({ role = 'admin' }: { role?: string }) {
   const pathname = usePathname()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [i, setI] = useState(0)
   const [dontShow, setDontShow] = useState(true)
@@ -143,13 +145,13 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
           </span>
           <div className="space-y-4">
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">
-              what&apos;s new · {i + 1} of {STEPS.length}
+              {t("what's new · {step} of {total}", { step: i + 1, total: STEPS.length })}
             </p>
             <h2 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
-              {step.title}
+              {t(step.title)}
             </h2>
             <p className="mx-auto max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              {step.body}
+              {t(step.body)}
             </p>
           </div>
 
@@ -159,7 +161,7 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
               onClick={close}
               className="inline-flex items-center gap-2 text-base font-medium text-primary hover:underline"
             >
-              {step.cta ?? 'Open'}
+              {t(step.cta ?? 'Open page')}
               <ArrowRight className="size-4" />
             </Link>
           )}
@@ -169,7 +171,7 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
             {STEPS.map((_, d) => (
               <button
                 key={d}
-                aria-label={`Step ${d + 1}`}
+                aria-label={t('Step {n}', { n: d + 1 })}
                 onClick={() => setI(d)}
                 className={cn(
                   'size-2 rounded-full transition-colors',
@@ -188,22 +190,22 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
               onChange={(e) => setDontShow(e.target.checked)}
               className="size-4 accent-[var(--primary)]"
             />
-            Don&apos;t show me this again
+            {t("Don't show me this again")}
           </label>
           <div className="flex items-center justify-between gap-3">
             <Button variant="ghost" onClick={close}>
-              Skip
+              {t('Skip')}
             </Button>
             <div className="flex items-center gap-2">
               {i > 0 && (
                 <Button variant="outline" onClick={() => setI((v) => v - 1)}>
-                  Back
+                  {t('Back')}
                 </Button>
               )}
               {last ? (
-                <Button onClick={close}>Done</Button>
+                <Button onClick={close}>{t('Done')}</Button>
               ) : (
-                <Button onClick={() => setI((v) => v + 1)}>Next</Button>
+                <Button onClick={() => setI((v) => v + 1)}>{t('Next')}</Button>
               )}
             </div>
           </div>

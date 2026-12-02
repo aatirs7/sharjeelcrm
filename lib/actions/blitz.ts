@@ -8,6 +8,8 @@ import { requireAdmin } from '../auth'
 import { logAudit } from '../audit'
 import { setSetting } from '../settings'
 import { formatCents } from '../money'
+import { getT } from '../i18n/server'
+import type { TFn } from '../i18n/core'
 
 function refresh() {
   revalidatePath('/')
@@ -24,17 +26,18 @@ function whenFrom(day: string | null | undefined): Date {
   return day === today ? now : at
 }
 
-function cents(amount: number): number {
+function cents(amount: number, t: TFn): number {
   const c = Math.round(amount)
-  if (!Number.isFinite(c) || c < 0 || c > 100_000_000) throw new Error('Enter a valid amount')
+  if (!Number.isFinite(c) || c < 0 || c > 100_000_000) throw new Error(t('Enter a valid amount'))
   return c
 }
 
 /** Admin: record money taken out of Blitz (to the bank). */
 export async function recordBlitzWithdrawal(input: { amountCents: number; day?: string; note?: string }) {
   const rep = await requireAdmin()
-  const amountCents = cents(input.amountCents)
-  if (amountCents === 0) throw new Error('Enter the amount withdrawn')
+  const t = await getT()
+  const amountCents = cents(input.amountCents, t)
+  if (amountCents === 0) throw new Error(t('Enter the amount withdrawn'))
   await db.insert(blitzLedger).values({
     kind: 'withdrawal',
     amountCents,
@@ -53,7 +56,7 @@ export async function recordBlitzWithdrawal(input: { amountCents: number; day?: 
 /** Admin: record the balance Blitz shows right now. Resets the running balance. */
 export async function recordBlitzBalanceCheck(input: { amountCents: number; note?: string }) {
   const rep = await requireAdmin()
-  const amountCents = cents(input.amountCents)
+  const amountCents = cents(input.amountCents, await getT())
   await db.insert(blitzLedger).values({
     kind: 'balance_check',
     amountCents,
@@ -87,7 +90,7 @@ export async function deleteBlitzLedgerEntry(id: string) {
 export async function saveBlitzFee(bps: number) {
   await requireAdmin()
   const v = Math.round(bps)
-  if (!Number.isFinite(v) || v < 0 || v > 2000) throw new Error('Fee must be between 0% and 20%')
+  if (!Number.isFinite(v) || v < 0 || v > 2000) throw new Error((await getT())('Fee must be between 0% and 20%'))
   await setSetting('blitzFeeBps', v)
   await logAudit({ action: 'blitz.fee', entity: 'blitz', summary: `Blitz fee set to ${(v / 100).toFixed(2)}%` })
   refresh()

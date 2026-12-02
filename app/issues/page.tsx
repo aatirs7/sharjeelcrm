@@ -17,6 +17,8 @@ import { IssueActions } from '@/components/issues/issue-actions'
 import { PageHeader } from '@/components/page-header'
 import { ShowMore } from '@/components/show-more'
 import { fmtDate } from '@/lib/dates'
+import { getLang } from '@/lib/i18n/server'
+import { makeT } from '@/lib/i18n/core'
 import { parseLimit, showingMeta } from '@/lib/list-limit'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +29,8 @@ export default async function IssuesPage({
   searchParams: Promise<{ replacement?: string; open?: string; limit?: string }>
 }) {
   const params = await searchParams
+  const lang = await getLang()
+  const t = makeT(lang)
   const { replacement } = params
   const limit = parseLimit(params.limit)
 
@@ -47,7 +51,7 @@ export default async function IssuesPage({
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="issues" title="Issues" meta={showingMeta(rows.length, total)} />
+      <PageHeader marker={t('issues')} title={t('Issues')} meta={showingMeta(rows.length, total, t)} />
 
       <IssuesFilters replacement={replacement ?? 'all'} />
 
@@ -55,19 +59,19 @@ export default async function IssuesPage({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Order</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Opened</TableHead>
-              <TableHead>In warranty</TableHead>
-              <TableHead>Replacement</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{t('Order')}</TableHead>
+              <TableHead>{t('Type')}</TableHead>
+              <TableHead>{t('Opened')}</TableHead>
+              <TableHead>{t('In warranty')}</TableHead>
+              <TableHead>{t('Replacement')}</TableHead>
+              <TableHead className="text-right">{t('Actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                  No issues match these filters.
+                  {t('No issues match these filters.')}
                 </TableCell>
               </TableRow>
             )}
@@ -82,25 +86,25 @@ export default async function IssuesPage({
                   </div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {iss.issueType ? titleCase(iss.issueType) : <span className="text-muted-foreground/60">None</span>}
+                  {iss.issueType ? t(titleCase(iss.issueType)) : <span className="text-muted-foreground/60">{t('None')}</span>}
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm">
-                  {fmtDate(iss.openedAt)}
+                  {fmtDate(iss.openedAt, lang)}
                 </TableCell>
                 <TableCell className="text-sm">
                   {iss.warrantyValidAtOpen == null ? (
-                    <span className="text-muted-foreground/60">Unknown</span>
+                    <span className="text-muted-foreground/60">{t('Unknown')}</span>
                   ) : iss.warrantyValidAtOpen ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">Valid</span>
+                    <span className="text-emerald-600 dark:text-emerald-400">{t('Valid')}</span>
                   ) : (
-                    <span className="text-rose-600 dark:text-rose-400">Expired</span>
+                    <span className="text-rose-600 dark:text-rose-400">{t('Expired')}</span>
                   )}
                 </TableCell>
                 <TableCell>
                   {iss.resolvedAt ? (
-                    <span className="text-emerald-600 dark:text-emerald-400 text-sm">Resolved</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 text-sm">{t('Resolved')}</span>
                   ) : (
-                    titleCase(iss.replacementStatus)
+                    t(titleCase(iss.replacementStatus))
                   )}
                 </TableCell>
                 <TableCell>

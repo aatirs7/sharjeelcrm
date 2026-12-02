@@ -14,9 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useT } from '@/lib/i18n/client'
 
 export function RewardsForm({ first, second, third }: { first: number; second: number; third: number }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const [a, setA] = useState((first / 100).toString())
   const [b, setB] = useState((second / 100).toString())
@@ -26,10 +28,10 @@ export function RewardsForm({ first, second, third }: { first: number; second: n
     startTransition(async () => {
       try {
         await saveLeaderboardRewards({ first: a, second: b, third: c })
-        toast.success('Rewards saved')
+        toast.success(t('Rewards saved'))
         router.refresh()
       } catch {
-        toast.error('Could not save')
+        toast.error(t('Could not save'))
       }
     })
   }
@@ -38,9 +40,9 @@ export function RewardsForm({ first, second, third }: { first: number; second: n
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
         {[
-          ['1st place ($)', a, setA],
-          ['2nd place ($)', b, setB],
-          ['3rd place ($)', c, setC],
+          [t('1st place ($)'), a, setA],
+          [t('2nd place ($)'), b, setB],
+          [t('3rd place ($)'), c, setC],
         ].map(([label, val, set], i) => (
           <div key={i} className="space-y-1.5">
             <Label>{label as string}</Label>
@@ -53,7 +55,7 @@ export function RewardsForm({ first, second, third }: { first: number; second: n
         ))}
       </div>
       <Button onClick={save} disabled={pending}>
-        {pending ? 'Saving…' : 'Save rewards'}
+        {pending ? t('Saving…') : t('Save rewards')}
       </Button>
     </div>
   )
@@ -61,6 +63,7 @@ export function RewardsForm({ first, second, third }: { first: number; second: n
 
 export function RepeatForm({ mode }: { mode: 'first_only' | 'every_purchase' }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const [val, setVal] = useState(mode)
 
@@ -70,10 +73,10 @@ export function RepeatForm({ mode }: { mode: 'first_only' | 'every_purchase' }) 
     startTransition(async () => {
       try {
         await saveRepeatCommission(m)
-        toast.success('Saved')
+        toast.success(t('Saved'))
         router.refresh()
       } catch {
-        toast.error('Could not save')
+        toast.error(t('Could not save'))
       }
     })
   }
@@ -84,8 +87,8 @@ export function RepeatForm({ mode }: { mode: 'first_only' | 'every_purchase' }) 
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="first_only">First purchase only</SelectItem>
-        <SelectItem value="every_purchase">Every purchase</SelectItem>
+        <SelectItem value="first_only">{t('First purchase only')}</SelectItem>
+        <SelectItem value="every_purchase">{t('Every purchase')}</SelectItem>
       </SelectContent>
     </Select>
   )
@@ -97,6 +100,7 @@ export function RepeatForm({ mode }: { mode: 'first_only' | 'every_purchase' }) 
  */
 export function BotAvatarForm({ botName }: { botName: string | null }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const [file, setFile] = useState<File | null>(null)
 
@@ -106,11 +110,11 @@ export function BotAvatarForm({ botName }: { botName: string | null }) {
         const fd = new FormData()
         if (file) fd.set('avatar', file)
         await applyBotAvatar(fd)
-        toast.success(`${botName ?? 'Bot'} profile picture updated`)
+        toast.success(t('{name} profile picture updated', { name: botName ?? t('Bot') }))
         setFile(null)
         router.refresh()
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not change the picture')
+        toast.error(e instanceof Error ? e.message : t('Could not change the picture'))
       }
     })
   }
@@ -118,7 +122,7 @@ export function BotAvatarForm({ botName }: { botName: string | null }) {
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label htmlFor="bot-avatar-file">Or pick a different image</Label>
+        <Label htmlFor="bot-avatar-file">{t('Or pick a different image')}</Label>
         <Input
           id="bot-avatar-file"
           type="file"
@@ -127,7 +131,7 @@ export function BotAvatarForm({ botName }: { botName: string | null }) {
         />
       </div>
       <Button onClick={apply} disabled={pending}>
-        {pending ? 'Updating…' : file ? 'Use selected image' : 'Use the SA logo'}
+        {pending ? t('Updating…') : file ? t('Use selected image') : t('Use the SA logo')}
       </Button>
     </div>
   )
@@ -141,6 +145,7 @@ type WalletRow = { coin: string; network: string; address: string }
  */
 export function CryptoWalletsForm({ wallets }: { wallets: WalletRow[] }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const [rows, setRows] = useState<WalletRow[]>(
     wallets.length ? wallets : [{ coin: '', network: '', address: '' }]
@@ -154,10 +159,10 @@ export function CryptoWalletsForm({ wallets }: { wallets: WalletRow[] }) {
     startTransition(async () => {
       try {
         await saveCryptoAddresses(rows)
-        toast.success('Crypto wallets saved')
+        toast.success(t('Crypto wallets saved'))
         router.refresh()
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not save')
+        toast.error(e instanceof Error ? e.message : t('Could not save'))
       }
     })
   }
@@ -168,7 +173,7 @@ export function CryptoWalletsForm({ wallets }: { wallets: WalletRow[] }) {
         {rows.map((row, i) => (
           <div key={i} className="grid grid-cols-[90px_130px_1fr_auto] items-end gap-2">
             <div className="space-y-1.5">
-              {i === 0 && <Label>Coin</Label>}
+              {i === 0 && <Label>{t('Coin')}</Label>}
               <Input
                 value={row.coin}
                 placeholder="BTC"
@@ -176,18 +181,18 @@ export function CryptoWalletsForm({ wallets }: { wallets: WalletRow[] }) {
               />
             </div>
             <div className="space-y-1.5">
-              {i === 0 && <Label>Network</Label>}
+              {i === 0 && <Label>{t('Network')}</Label>}
               <Input
                 value={row.network}
-                placeholder="optional"
+                placeholder={t('optional')}
                 onChange={(e) => update(i, { network: e.target.value })}
               />
             </div>
             <div className="space-y-1.5">
-              {i === 0 && <Label>Address</Label>}
+              {i === 0 && <Label>{t('Address')}</Label>}
               <Input
                 value={row.address}
-                placeholder="wallet address"
+                placeholder={t('wallet address')}
                 className="font-mono text-xs"
                 onChange={(e) => update(i, { address: e.target.value })}
               />
@@ -197,7 +202,7 @@ export function CryptoWalletsForm({ wallets }: { wallets: WalletRow[] }) {
               size="sm"
               type="button"
               onClick={() => setRows((r) => (r.length === 1 ? [{ coin: '', network: '', address: '' }] : r.filter((_, idx) => idx !== i)))}
-              aria-label="Remove wallet"
+              aria-label={t('Remove wallet')}
             >
               ✕
             </Button>
@@ -211,10 +216,10 @@ export function CryptoWalletsForm({ wallets }: { wallets: WalletRow[] }) {
           onClick={() => setRows((r) => [...r, { coin: '', network: '', address: '' }])}
           disabled={rows.length >= 20}
         >
-          Add wallet
+          {t('Add wallet')}
         </Button>
         <Button onClick={save} disabled={pending}>
-          {pending ? 'Saving…' : 'Save wallets'}
+          {pending ? t('Saving…') : t('Save wallets')}
         </Button>
       </div>
     </div>
@@ -225,6 +230,7 @@ type CardLinkRow = { amount: string; label: string; url: string }
 
 export function CardLinksForm({ links }: { links: { amountCents: number; label: string; url: string }[] }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const empty: CardLinkRow = { amount: '', label: '', url: '' }
   const [rows, setRows] = useState<CardLinkRow[]>(
@@ -241,10 +247,10 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
     startTransition(async () => {
       try {
         await saveCardPaymentLinks(rows)
-        toast.success('Card payment links saved')
+        toast.success(t('Card payment links saved'))
         router.refresh()
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not save')
+        toast.error(e instanceof Error ? e.message : t('Could not save'))
       }
     })
   }
@@ -255,7 +261,7 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
         {rows.map((row, i) => (
           <div key={i} className="grid grid-cols-[90px_150px_1fr_auto] items-end gap-2">
             <div className="space-y-1.5">
-              {i === 0 && <Label>Amount ($)</Label>}
+              {i === 0 && <Label>{t('Amount ($)')}</Label>}
               <Input
                 value={row.amount}
                 inputMode="decimal"
@@ -264,7 +270,7 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
               />
             </div>
             <div className="space-y-1.5">
-              {i === 0 && <Label>Label</Label>}
+              {i === 0 && <Label>{t('Label')}</Label>}
               <Input
                 value={row.label}
                 placeholder="US 100k"
@@ -272,7 +278,7 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
               />
             </div>
             <div className="space-y-1.5">
-              {i === 0 && <Label>Payment link</Label>}
+              {i === 0 && <Label>{t('Payment link')}</Label>}
               <Input
                 value={row.url}
                 placeholder="https://square.link/u/..."
@@ -285,7 +291,7 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
               size="sm"
               type="button"
               onClick={() => setRows((r) => (r.length === 1 ? [empty] : r.filter((_, idx) => idx !== i)))}
-              aria-label="Remove link"
+              aria-label={t('Remove link')}
             >
               ✕
             </Button>
@@ -299,10 +305,10 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
           onClick={() => setRows((r) => [...r, empty])}
           disabled={rows.length >= 30}
         >
-          Add link
+          {t('Add link')}
         </Button>
         <Button onClick={save} disabled={pending}>
-          {pending ? 'Saving…' : 'Save links'}
+          {pending ? t('Saving…') : t('Save links')}
         </Button>
       </div>
     </div>

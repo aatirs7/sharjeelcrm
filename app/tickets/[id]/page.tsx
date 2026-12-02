@@ -18,8 +18,14 @@ import { ConvertToOrderDialog } from '@/components/leads/convert-to-order-dialog
 import { ClaimButton } from '@/components/workers/claim-button'
 import { PageHeader } from '@/components/page-header'
 import { fmtDate, fmtDateTime } from '@/lib/dates'
+import { getLang, getT } from '@/lib/i18n/server'
 
-const NONE = <span className="text-muted-foreground/60">None</span>
+async function NoneText() {
+  const t = await getT()
+  return <span className="text-muted-foreground/60">{t('None')}</span>
+}
+
+const NONE = <NoneText />
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -32,6 +38,8 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const t = await getT()
+  const lang = await getLang()
 
   const lead = await db.query.leads.findFirst({
     where: eq(leads.id, id),
@@ -79,19 +87,19 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           )
           .orderBy(desc(ticketTranscripts.closedAt))
           .limit(20)
-      ).map((t) => ({ ...t, messages: (t.messages as SavedMessage[]) ?? [] }))
+      ).map((tr) => ({ ...tr, messages: (tr.messages as SavedMessage[]) ?? [] }))
     : []
 
   return (
     <div className="space-y-6">
       <PageHeader
-        back={{ href: '/tickets', label: 'Tickets' }}
+        back={{ href: '/tickets', label: t('Tickets') }}
         marker={`DEAL-${lead.dealNumber}`}
         title={lead.discordUsername}
         meta={
           <span className="inline-flex items-center gap-2">
             <LeadStatusBadge status={lead.status} />
-            <span>Opened {fmtDate(lead.createdAt)}</span>
+            <span>{t('Opened {date}', { date: fmtDate(lead.createdAt, lang) })}</span>
           </span>
         }
         action={
@@ -110,12 +118,12 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Details</CardTitle>
+            <CardTitle className="text-base">{t('Details')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <Field label="Source" value={titleCase(lead.source)} />
+            <Field label={t('Source')} value={t(titleCase(lead.source))} />
             <Field
-              label="Referral code"
+              label={t('Referral code')}
               value={
                 lead.referralCode ? (
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
@@ -127,7 +135,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               }
             />
             <Field
-              label="Coach"
+              label={t('Coach')}
               value={
                 lead.sourceCoach ? (
                   <span>
@@ -139,12 +147,12 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     ) : null}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">No coach</span>
+                  <span className="text-muted-foreground">{t('No coach')}</span>
                 )
               }
             />
             <Field
-              label="Route"
+              label={t('Route')}
               value={
                 lead.routeCategory ? (
                   <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
@@ -155,17 +163,17 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 )
               }
             />
-            <Field label="Interest" value={lead.interest} />
+            <Field label={t('Interest')} value={lead.interest} />
             <Field
-              label="Budget"
+              label={t('Budget')}
               value={lead.budgetCents != null ? formatCents(lead.budgetCents) : NONE}
             />
             <Field
-              label="Ticket"
+              label={t('Ticket')}
               value={
                 lead.ticketLink ? (
                   <a href={lead.ticketLink} target="_blank" rel="noreferrer" className="underline">
-                    Open in Discord
+                    {t('Open in Discord')}
                   </a>
                 ) : (
                   NONE
@@ -173,28 +181,28 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               }
             />
             <Field
-              label="Assigned worker"
+              label={t('Assigned worker')}
               value={
                 <span className="flex items-center gap-2">
                   {lead.assignedRep?.displayName ?? lead.assignedRep?.email ?? (
-                    <span className="text-muted-foreground">Nobody yet</span>
+                    <span className="text-muted-foreground">{t('Nobody yet')}</span>
                   )}
                   <ClaimButton leadId={lead.id} assigned={lead.assignedRepId} />
                 </span>
               }
             />
             <Field
-              label="Payment"
+              label={t('Payment')}
               value={
                 lead.paymentMethod ? (
                   <span className="flex flex-col items-end gap-0.5">
                     <span>
-                      {paymentMethodLabel(lead.paymentMethod)}
+                      {t(paymentMethodLabel(lead.paymentMethod))}
                       {lead.paymentLink ? (
                         <>
                           {' · '}
                           <a href={lead.paymentLink} target="_blank" rel="noreferrer" className="underline">
-                            checkout link
+                            {t('checkout link')}
                           </a>
                         </>
                       ) : null}
@@ -202,27 +210,27 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     {lead.paymentRef ? (
                       <span className="font-mono text-xs text-muted-foreground">{lead.paymentRef}</span>
                     ) : lead.paymentMethod === 'crypto' && lead.status === 'waiting_payment' ? (
-                      <span className="text-xs text-muted-foreground">Waiting for the transfer</span>
+                      <span className="text-xs text-muted-foreground">{t('Waiting for the transfer')}</span>
                     ) : null}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">Not chosen yet</span>
+                  <span className="text-muted-foreground">{t('Not chosen yet')}</span>
                 )
               }
             />
-            <Field label="Created" value={fmtDate(lead.createdAt)} />
+            <Field label={t('Created')} value={fmtDate(lead.createdAt, lang)} />
             <Separator className="my-3" />
             <div className="space-y-2">
-              <div className="text-sm text-muted-foreground">Email (for Stripe match)</div>
+              <div className="text-sm text-muted-foreground">{t('Email (for Stripe match)')}</div>
               <LeadEmail leadId={lead.id} email={lead.email ?? ''} />
             </div>
             <Separator className="my-3" />
             <div className="space-y-2">
-              <div className="text-sm text-muted-foreground">Status</div>
+              <div className="text-sm text-muted-foreground">{t('Status')}</div>
               <LeadStatusChanger leadId={lead.id} status={lead.status} />
               {isWon && (
                 <p className="text-xs text-muted-foreground">
-                  This sale is done and its order is saved below.
+                  {t('This sale is done and its order is saved below.')}
                 </p>
               )}
             </div>
@@ -232,7 +240,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Notes</CardTitle>
+              <CardTitle className="text-base">{t('Notes')}</CardTitle>
             </CardHeader>
             <CardContent>
               <LeadNotes leadId={lead.id} notes={lead.notes ?? ''} />
@@ -241,11 +249,11 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Orders</CardTitle>
+              <CardTitle className="text-base">{t('Orders')}</CardTitle>
             </CardHeader>
             <CardContent>
               {linkedOrders.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No orders yet.</p>
+                <p className="text-sm text-muted-foreground">{t('No orders yet.')}</p>
               ) : (
                 <ul className="space-y-2">
                   {linkedOrders.map((o) => (
@@ -266,7 +274,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Timeline</CardTitle>
+              <CardTitle className="text-base">{t('Timeline')}</CardTitle>
             </CardHeader>
             <CardContent>
               <ol className="space-y-3">
@@ -276,8 +284,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     <div>
                       <p>{e.summary}</p>
                       <p className="text-xs text-muted-foreground">
-                        {fmtDateTime(e.createdAt)}
-                        {e.actorRole ? ` · ${titleCase(e.actorRole)}` : ''}
+                        {fmtDateTime(e.createdAt, lang)}
+                        {e.actorRole ? ` · ${t(titleCase(e.actorRole))}` : ''}
                       </p>
                     </div>
                   </li>
@@ -285,9 +293,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 <li className="flex gap-3 text-sm">
                   <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/40" />
                   <div>
-                    <p>Deal created</p>
+                    <p>{t('Deal created')}</p>
                     <p className="text-xs text-muted-foreground">
-                      {fmtDateTime(lead.createdAt)}
+                      {fmtDateTime(lead.createdAt, lang)}
                     </p>
                   </div>
                 </li>

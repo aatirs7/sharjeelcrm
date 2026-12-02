@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { payoutCoach } from '@/lib/actions/payouts'
 import { formatCents } from '@/lib/money'
+import { useT } from '@/lib/i18n/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,6 +33,7 @@ export function PayCoachDialog({
   defaultMethod: string | null
 }) {
   const router = useRouter()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [method, setMethod] = useState(defaultMethod ?? '')
@@ -42,14 +44,14 @@ export function PayCoachDialog({
       try {
         const id = await payoutCoach(coachId, { method, transactionRef: ref })
         if (id) {
-          toast.success(`Paid ${formatCents(amountCents)} to ${coachName}`)
+          toast.success(t('Paid {amount} to {name}', { amount: formatCents(amountCents), name: coachName }))
           setOpen(false)
           router.refresh()
         } else {
-          toast.error('Nothing approved to pay')
+          toast.error(t('Nothing approved to pay'))
         }
       } catch {
-        toast.error('Could not record payout')
+        toast.error(t('Could not record payout'))
       }
     })
   }
@@ -59,34 +61,36 @@ export function PayCoachDialog({
       <DialogTrigger
         render={
           <Button size="sm" disabled={amountCents <= 0}>
-            {amountCents > 0 ? `Pay ${formatCents(amountCents)}` : 'Nothing due'}
+            {amountCents > 0 ? t('Pay {amount}', { amount: formatCents(amountCents) }) : t('Nothing due')}
           </Button>
         }
       />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Pay out {coachName}</DialogTitle>
+          <DialogTitle>{t('Pay out {name}', { name: coachName })}</DialogTitle>
           <DialogDescription>
-            Batches {count} approved commission{count === 1 ? '' : 's'} totalling{' '}
-            {formatCents(amountCents)} into one paid payout.
+            {t('Batches {count} approved commissions totalling {amount} into one paid payout.', {
+              count,
+              amount: formatCents(amountCents),
+            })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="po-method">Method</Label>
+            <Label htmlFor="po-method">{t('Method')}</Label>
             <Input id="po-method" value={method} onChange={(e) => setMethod(e.target.value)} placeholder="paypal" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="po-ref">Transaction ref / proof</Label>
-            <Input id="po-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="txn id or proof url" />
+            <Label htmlFor="po-ref">{t('Transaction ref / proof')}</Label>
+            <Input id="po-ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={t('txn id or proof url')} />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button onClick={submit} disabled={pending || amountCents <= 0}>
-            {pending ? 'Recording…' : 'Mark paid'}
+            {pending ? t('Recording…') : t('Mark paid')}
           </Button>
         </DialogFooter>
       </DialogContent>

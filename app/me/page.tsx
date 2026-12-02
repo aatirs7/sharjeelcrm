@@ -6,11 +6,13 @@ import { getCurrentRep, getSession } from '@/lib/auth'
 import { formatCents } from '@/lib/money'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { PageHeader, SectionLabel } from '@/components/page-header'
+import { getT } from '@/lib/i18n/server'
 
 export const dynamic = 'force-dynamic'
 
 export default async function MyPerformancePage() {
   const session = await getSession()
+  const t = await getT()
   const rep = await getCurrentRep()
   // Admins have no personal worker scope; send them to the admin workers view.
   if (session?.role === 'admin' || session?.role === 'owner') redirect('/workers')
@@ -42,20 +44,20 @@ export default async function MyPerformancePage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        marker="my performance"
-        title={rep.displayName ?? 'My performance'}
-        meta="Your deals and results"
+        marker={t('my performance')}
+        title={rep.displayName ?? t('My performance')}
+        meta={t('Your deals and results')}
       />
 
       <div className="space-y-3">
-        <SectionLabel>all time</SectionLabel>
+        <SectionLabel>{t('all time')}</SectionLabel>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <MetricCard label="Deals claimed" value={myLeads.length} sub="since you started" />
-          <MetricCard label="Open deals" value={openDeals.length} sub="right now" />
-          <MetricCard label="Completed" value={completed.length} sub="since you started" />
-          <MetricCard label="Close rate" value={closeRate == null ? 'None yet' : `${closeRate}%`} sub="since you started" />
-          <MetricCard label="Follow-ups due" value={followUpsDue.length} sub={followUpsDue.length ? 'needs attention' : 'all clear'} />
-          <MetricCard label="Revenue this month" value={formatCents(myRevenueThisMonth)} sub="paid orders from your deals" />
+          <MetricCard label={t('Deals claimed')} value={myLeads.length} sub={t('since you started')} />
+          <MetricCard label={t('Open deals')} value={openDeals.length} sub={t('right now')} />
+          <MetricCard label={t('Completed')} value={completed.length} sub={t('since you started')} />
+          <MetricCard label={t('Close rate')} value={closeRate == null ? t('None yet') : `${closeRate}%`} sub={t('since you started')} />
+          <MetricCard label={t('Follow-ups due')} value={followUpsDue.length} sub={followUpsDue.length ? t('needs attention') : t('all clear')} />
+          <MetricCard label={t('Revenue this month')} value={formatCents(myRevenueThisMonth)} sub={t('paid orders from your deals')} />
         </div>
       </div>
     </div>

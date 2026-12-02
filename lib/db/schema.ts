@@ -861,3 +861,143 @@ export const aiUsage = pgTable('ai_usage', {
   costMicros: integer('cost_micros').notNull().default(0),
   ok: boolean('ok').notNull().default(true),
 })
+
+// ---------------------------------------------------------------------------
+// Partner Hub: management on top of `coaches` (a partner IS a coach row).
+// Commissions and payouts stay in their existing tables; nothing here holds
+// money. `coaches.status` still decides login and commission (active, paused,
+// banned); `hubStatus` is the relationship stage and never changes access.
+// ---------------------------------------------------------------------------
+
+export interface PartnerSocials {
+  tiktok?: string
+  instagram?: string
+  youtube?: string
+  x?: string
+  facebook?: string
+  discord?: string
+  skool?: string
+  website?: string
+  linktree?: string
+}
+
+export interface ContentRequirement {
+  platform: string // tiktok | instagram | youtube | live | other
+  count: number // per month
+}
+
+export const partnerProfiles = pgTable('partner_profiles', {
+  coachId: uuid('coach_id')
+    .primaryKey()
+    .references(() => coaches.id),
+  fullName: text('full_name'),
+  email: text('email'),
+  country: text('country'),
+  businessName: text('business_name'),
+  category: text('category'), // coach | creator | affiliate | community | agency | other
+  hubStatus: text('hub_status').notNull().default('active'), // new | onboarding | active | needs_attention | inactive | contract_expired
+  partnerTier: text('partner_tier').notNull().default('affiliate'), // affiliate | creator | premium | strategic
+  managerRepId: text('manager_rep_id').references(() => reps.id),
+  socials: jsonb('socials').$type<PartnerSocials>().notNull().default({}),
+  linkInBioStatus: text('link_in_bio_status').notNull().default('not_required'), // verified | not_found | needs_review | not_required
+  linkInBioCheckedAt: timestamp('link_in_bio_checked_at', { withTimezone: true }),
+  linkInBioSource: text('link_in_bio_source'),
+  requirements: jsonb('requirements').$type<ContentRequirement[]>().notNull().default([]),
+  rewardEligible: boolean('reward_eligible').notNull().default(false),
+  rewardTerms: text('reward_terms'),
+  partnershipStart: date('partnership_start'),
+  contractStart: date('contract_start'),
+  contractEnd: date('contract_end'),
+  nextReview: date('next_review'),
+  specialTerms: text('special_terms'),
+  agreementText: text('agreement_text'),
+  agreementAcceptedAt: timestamp('agreement_accepted_at', { withTimezone: true }),
+  agreementAcceptedText: text('agreement_accepted_text'), // exactly what they accepted
+  lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
+  nextFollowUp: date('next_follow_up'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const partnerContent = pgTable(
+  'partner_content',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coachId: uuid('coach_id')
+      .notNull()
+      .references(() => coaches.id),
+    platform: text('platform').notNull(),
+    url: text('url').notNull(),
+    urlKey: text('url_key').notNull(), // normalised, for duplicate checks
+    publishedOn: date('published_on'),
+    description: text('description'),
+    campaign: text('campaign'),
+    screenshotUrl: text('screenshot_url'),
+    notes: text('notes'),
+    status: text('status').notNull().default('submitted'), // submitted | approved | rejected | needs_correction
+    feedback: text('feedback'),
+    reviewedBy: text('reviewed_by'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    submittedBy: text('submitted_by').notNull().default('partner'), // partner | staff
+    createdAt: createdAt(),
+  },
+  (t) => [unique('partner_content_url_key_unique').on(t.urlKey)],
+)
+
+export const partnerRewards = pgTable(
+  'partner_rewards',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coachId: uuid('coach_id')
+      .notNull()
+      .references(() => coaches.id),
+    month: text('month').notNull(), // YYYY-MM, New York time
+    status: text('status').notNull().default('eligible'), // eligible | approved | issued | redeemed | rejected | expired
+    package: text('package'),
+    costCents: integer('cost_cents'),
+    approvedBy: text('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    issuedAt: timestamp('issued_at', { withTimezone: true }),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [unique('partner_rewards_coach_month_unique').on(t.coachId, t.month)],
+)
+
+export const partnerNotes = pgTable('partner_notes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  coachId: uuid('coach_id')
+    .notNull()
+    .references(() => coaches.id),
+  kind: text('kind').notNull().default('note'), // note | call | message | payment | content | contract | system
+  body: text('body').notNull(),
+  author: text('author').notNull(),
+  createdAt: createdAt(),
+})
+
+export const partnerTasks = pgTable('partner_tasks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  coachId: uuid('coach_id').references(() => coaches.id),
+  title: text('title').notNull(),
+  description: text('description'),
+  assigneeRepId: text('assignee_rep_id').references(() => reps.id),
+  priority: text('priority').notNull().default('normal'), // low | normal | high
+  dueOn: date('due_on'),
+  status: text('status').notNull().default('todo'), // todo | in_progress | waiting | done
+  createdBy: text('created_by').notNull(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: createdAt(),
+})
+
+export const partnerResources = pgTable('partner_resources', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: text('title').notNull(),
+  kind: text('kind').notNull().default('script'), // script | hook | idea | banner | testimonial | guideline | faq | other
+  body: text('body'),
+  url: text('url'),
+  visible: boolean('visible').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})

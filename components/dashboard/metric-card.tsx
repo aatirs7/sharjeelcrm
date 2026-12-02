@@ -1,4 +1,7 @@
+"use client";
+
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/client";
 
 export function MetricCard({
   label,
@@ -11,6 +14,7 @@ export function MetricCard({
   sub?: React.ReactNode;
   accent?: "default" | "admin";
 }) {
+  const t = useT();
   return (
     <div
       className={cn(
@@ -24,7 +28,7 @@ export function MetricCard({
         </span>
         {accent === "admin" && (
           <span className="rounded-[4px] bg-primary/12 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-primary">
-            admin
+            {t("admin")}
           </span>
         )}
       </div>

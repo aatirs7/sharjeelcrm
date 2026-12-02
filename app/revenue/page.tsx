@@ -15,7 +15,7 @@ import {
   SERVICE_SHARE,
   PROFIT_SHARE,
 } from '@/lib/money'
-import { titleCase } from '@/lib/labels'
+import { paymentMethodLabel } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { PeriodToggle } from '@/components/dashboard/period-toggle'
@@ -30,6 +30,8 @@ import {
 } from '@/components/ui/table'
 import { Card, CardContent } from '@/components/ui/card'
 import { fmtDateTime } from '@/lib/dates'
+import { getLang } from '@/lib/i18n/server'
+import { makeT } from '@/lib/i18n/core'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,14 +56,11 @@ function windowStart(period: Period): Date | null {
   return new Date(now.getFullYear(), now.getMonth(), 1)
 }
 
+// Translated at render; the Russian reads as "за ..." so it fits every sentence below.
 const WINDOW_LABEL: Record<Period, string> = {
-  all: 'all-time',
+  all: 'all time',
   month: 'this month',
   week: 'this week',
-}
-
-function fmtWhen(iso: string) {
-  return fmtDateTime(iso)
 }
 
 /**
@@ -142,7 +141,10 @@ export default async function RevenuePage({
   const { period: periodParam } = await searchParams
   const period: Period =
     periodParam === 'week' ? 'week' : periodParam === 'month' ? 'month' : 'all'
-  const windowLabel = WINDOW_LABEL[period]
+  const lang = await getLang()
+  const t = makeT(lang)
+  const windowLabel = t(WINDOW_LABEL[period])
+  const fmtWhen = (iso: string) => fmtDateTime(iso, lang)
 
   const blitzPromise = getBlitzTotals().catch(() => null)
   const blitzBalancePromise = getBlitzBalance().catch(() => null)
@@ -195,17 +197,17 @@ export default async function RevenuePage({
   const refundsCents = f.refundsCents
 
   const segments = [
-    { key: 'supplier', label: `Supplier ${SUPPLIER_PCT}`, cents: supplierPayoutCents, pct: SUPPLIER_SHARE * 100, bar: 'bg-muted-foreground/40', dot: 'bg-muted-foreground/60' },
-    { key: 'service', label: `Service ${SERVICE_PCT}`, cents: serviceFeeCents, pct: SERVICE_SHARE * 100, bar: 'bg-sky-500/50', dot: 'bg-sky-500' },
-    { key: 'profit', label: `Profit ${PROFIT_PCT}`, cents: grossProfitCents, pct: PROFIT_SHARE * 100, bar: 'bg-primary/60', dot: 'bg-primary' },
+    { key: 'supplier', label: t('Supplier {pct}', { pct: SUPPLIER_PCT }), cents: supplierPayoutCents, pct: SUPPLIER_SHARE * 100, bar: 'bg-muted-foreground/40', dot: 'bg-muted-foreground/60' },
+    { key: 'service', label: t('Service {pct}', { pct: SERVICE_PCT }), cents: serviceFeeCents, pct: SERVICE_SHARE * 100, bar: 'bg-sky-500/50', dot: 'bg-sky-500' },
+    { key: 'profit', label: t('Profit {pct}', { pct: PROFIT_PCT }), cents: grossProfitCents, pct: PROFIT_SHARE * 100, bar: 'bg-primary/60', dot: 'bg-primary' },
   ]
 
   return (
     <div className="space-y-10">
       <PageHeader
-        marker="revenue"
-        title="Revenue"
-        meta={`${paidCount} payments · ${windowLabel} · crm`}
+        marker={t('revenue')}
+        title={t('Revenue')}
+        meta={t('{count} payments · {window} · crm', { count: paidCount, window: windowLabel })}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
             <PeriodToggle period={period} basePath="/revenue" options={PERIOD_OPTIONS} />
@@ -215,28 +217,28 @@ export default async function RevenuePage({
 
       {/* FLOW: money earned in the selected window, and where it splits */}
       <section className="space-y-3">
-        <SectionLabel>money {windowLabel}</SectionLabel>
+        <SectionLabel>{t('money {window}', { window: windowLabel })}</SectionLabel>
 
         <Card>
           <CardContent className="space-y-6 py-6">
             {/* Headline revenue for the window */}
             <div className="text-center">
               <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                Revenue · {windowLabel}
+                {t('Revenue · {window}', { window: windowLabel })}
               </div>
               <div className="mt-2 font-heading text-[2.6rem] leading-none font-semibold tabular-nums">
                 {formatCents(revenueCents)}
               </div>
               <div className="mt-2 font-mono text-[11px] text-muted-foreground">
-                {paidCount} payments
+                {t('{count} payments', { count: paidCount })}
               </div>
             </div>
 
             {/* Where that revenue goes: the 55 / 10 / 35 split as one bar */}
             <div className="space-y-3">
               <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                <span>where it goes</span>
-                <span>of {formatCents(revenueCents)}</span>
+                <span>{t('where it goes')}</span>
+                <span>{t('of {amount}', { amount: formatCents(revenueCents) })}</span>
               </div>
               <div className="flex h-3 w-full overflow-hidden rounded-full">
                 {segments.map((s) => (
@@ -263,37 +265,41 @@ export default async function RevenuePage({
         {/* Profit math for the window: gross profit − commission = net */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <MetricCard
-            label={`Gross profit (${PROFIT_PCT})`}
+            label={t('Gross profit ({pct})', { pct: PROFIT_PCT })}
             value={formatCents(grossProfitCents)}
             sub={windowLabel}
             accent="admin"
           />
           <MetricCard
-            label="Affiliate commissions"
+            label={t('Affiliate commissions')}
             value={`- ${formatCents(commissionCents)}`}
-            sub={`${windowLabel} · from attributed sales`}
+            sub={t('{window} · from attributed sales', { window: windowLabel })}
           />
           <MetricCard
-            label="Net profit"
+            label={t('Net profit')}
             value={formatCents(netProfitCents)}
-            sub={`${windowLabel} · after commission`}
+            sub={t('{window} · after commission', { window: windowLabel })}
             accent="admin"
           />
           <MetricCard
-            label="Refunds / chargebacks"
+            label={t('Refunds / chargebacks')}
             value={refundsCount}
-            sub={refundsCount ? `${formatCents(refundsCents)} · ${windowLabel}` : `none ${windowLabel}`}
+            sub={
+              refundsCount
+                ? `${formatCents(refundsCents)} · ${windowLabel}`
+                : t('none {window}', { window: windowLabel })
+            }
           />
         </div>
       </section>
 
       {/* BALANCES: current stocks, not tied to the window */}
       <section className="space-y-3">
-        <SectionLabel>balances · right now</SectionLabel>
+        <SectionLabel>{t('balances · right now')}</SectionLabel>
         {!balance && (
           <Card>
             <CardContent className="py-4 text-sm text-muted-foreground">
-              The Square balance could not be loaded right now. Refresh to try again.
+              {t('The Square balance could not be loaded right now. Refresh to try again.')}
             </CardContent>
           </Card>
         )}
@@ -301,62 +307,64 @@ export default async function RevenuePage({
           {balance && (
             <>
               <MetricCard
-                label="In Square"
+                label={t('In Square')}
                 value={formatCents(balance.balanceCents)}
-                sub="after Square fees · not yet sent to bank"
+                sub={t('after Square fees · not yet sent to bank')}
                 accent="admin"
               />
               <MetricCard
-                label="On the way to bank"
+                label={t('On the way to bank')}
                 value={formatCents(balance.inTransitCents)}
                 sub={
                   balance.lastPayout?.arrivalDate
-                    ? `last deposit arrives ${balance.lastPayout.arrivalDate}`
-                    : 'no deposits yet'
+                    ? t('last deposit arrives {date}', { date: balance.lastPayout.arrivalDate })
+                    : t('no deposits yet')
                 }
               />
               <MetricCard
-                label="Deposited to bank"
+                label={t('Deposited to bank')}
                 value={formatCents(balance.depositedCents)}
-                sub="from Square · all-time"
+                sub={t('from Square · all-time')}
               />
             </>
           )}
           {blitzBalance && (
             <MetricCard
-              label={blitzBalance.estimated ? 'Blitz balance (est.)' : 'Blitz balance'}
+              label={blitzBalance.estimated ? t('Blitz balance (est.)') : t('Blitz balance')}
               value={formatCents(blitzBalance.balanceCents)}
-              sub={`${formatCents(blitzBalance.withdrawnTotalCents)} withdrawn · manage on the dashboard`}
+              sub={t('{amount} withdrawn · manage on the dashboard', {
+                amount: formatCents(blitzBalance.withdrawnTotalCents),
+              })}
               accent="admin"
             />
           )}
           {blitz && (
             <MetricCard
-              label="Collected through Blitz"
+              label={t('Collected through Blitz')}
               value={formatCents(blitz.collectedCents)}
-              sub={`${blitz.sales} card sales · all-time`}
+              sub={t('{count} card sales · all-time', { count: blitz.sales })}
             />
           )}
           <MetricCard
-            label="Commission owed"
+            label={t('Commission owed')}
             value={formatCents(f.commissionOwedCents)}
-            sub={`${formatCents(f.commissionPaidCents)} paid · all-time`}
+            sub={t('{amount} paid · all-time', { amount: formatCents(f.commissionPaidCents) })}
           />
         </div>
       </section>
 
       {/* Payment mix for the window */}
       <section className="space-y-3">
-        <SectionLabel>payment mix · {windowLabel}</SectionLabel>
+        <SectionLabel>{t('payment mix · {window}', { window: windowLabel })}</SectionLabel>
         <Card>
           <CardContent className="space-y-3 py-5">
             {f.byMethod.length === 0 && (
-              <p className="text-sm text-muted-foreground">No paid orders {windowLabel}.</p>
+              <p className="text-sm text-muted-foreground">{t('No paid orders {window}.', { window: windowLabel })}</p>
             )}
             {f.byMethod.map((m) => (
               <div key={m.method} className="flex items-center gap-3">
                 <span className="w-24 shrink-0 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-                  {titleCase(m.method)}
+                  {t(paymentMethodLabel(m.method))}
                 </span>
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                   <div
@@ -373,24 +381,24 @@ export default async function RevenuePage({
 
       {/* Affiliates (running totals, all-time) */}
       <section className="space-y-3">
-        <SectionLabel>affiliates · all-time</SectionLabel>
+        <SectionLabel>{t('affiliates · all-time')}</SectionLabel>
         <div className="overflow-hidden rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Affiliate</TableHead>
-                <TableHead>Code</TableHead>
-                <TableHead className="text-right">Sales</TableHead>
-                <TableHead className="text-right">Revenue driven</TableHead>
-                <TableHead className="text-right">Owed</TableHead>
-                <TableHead className="text-right">Paid</TableHead>
+                <TableHead>{t('Affiliate')}</TableHead>
+                <TableHead>{t('Code')}</TableHead>
+                <TableHead className="text-right">{t('Sales')}</TableHead>
+                <TableHead className="text-right">{t('Revenue driven')}</TableHead>
+                <TableHead className="text-right">{t('Owed')}</TableHead>
+                <TableHead className="text-right">{t('Paid')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {f.affiliates.filter((a) => a.sales > 0).length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                    No affiliate sales yet.
+                    {t('No affiliate sales yet.')}
                   </TableCell>
                 </TableRow>
               )}
@@ -415,22 +423,22 @@ export default async function RevenuePage({
 
       {/* Card activity (latest, not windowed): Square + Blitz */}
       <section className="space-y-3">
-        <SectionLabel>card payments · last 14 days</SectionLabel>
+        <SectionLabel>{t('card payments · last 14 days')}</SectionLabel>
         <div className="overflow-hidden rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Buyer</TableHead>
-                <TableHead>Ticket</TableHead>
-                <TableHead>Via</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>{t('Buyer')}</TableHead>
+                <TableHead>{t('Ticket')}</TableHead>
+                <TableHead>{t('Via')}</TableHead>
+                <TableHead className="text-right">{t('Amount')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {cardRows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="py-6 text-center text-muted-foreground">
-                    No card payments in the last 14 days.
+                    {t('No card payments in the last 14 days.')}
                   </TableCell>
                 </TableRow>
               )}
@@ -450,7 +458,7 @@ export default async function RevenuePage({
                         {p.ticket.user && p.ticket.user !== p.buyer ? ` · @${p.ticket.user}` : ''}
                       </Link>
                     ) : (
-                      <span className="text-xs text-amber-500">not linked to a ticket yet</span>
+                      <span className="text-xs text-amber-500">{t('not linked to a ticket yet')}</span>
                     )}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">{p.via}</TableCell>

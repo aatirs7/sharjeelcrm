@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { setLeadStatus } from '@/lib/actions/leads'
 import { titleCase } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import {
   Select,
   SelectContent,
@@ -38,11 +39,12 @@ const LOST_REASONS = [
 
 export function LeadStatusChanger({ leadId, status }: { leadId: string; status: string }) {
   const router = useRouter()
+  const t = useT()
   const [pending, startTransition] = useTransition()
   const [reason, setReason] = useState<string>('no_response')
 
   if (status === 'completed') {
-    return <p className="text-sm">Completed</p>
+    return <p className="text-sm">{t('Completed')}</p>
   }
 
   function apply(next: string, lostReason?: string | null) {
@@ -53,10 +55,10 @@ export function LeadStatusChanger({ leadId, status }: { leadId: string; status: 
           next as (typeof SELECTABLE)[number],
           (lostReason ?? null) as (typeof LOST_REASONS)[number] | null
         )
-        toast.success(`Moved to ${titleCase(next)}`)
+        toast.success(t('Moved to {status}', { status: t(titleCase(next)) }))
         router.refresh()
       } catch {
-        toast.error('Could not update status')
+        toast.error(t('Could not update status'))
       }
     })
   }
@@ -70,7 +72,7 @@ export function LeadStatusChanger({ leadId, status }: { leadId: string; status: 
         <SelectContent>
           {SELECTABLE.map((s) => (
             <SelectItem key={s} value={s}>
-              {titleCase(s)}
+              {t(titleCase(s))}
             </SelectItem>
           ))}
         </SelectContent>
@@ -86,7 +88,7 @@ export function LeadStatusChanger({ leadId, status }: { leadId: string; status: 
             <SelectContent>
               {LOST_REASONS.map((r) => (
                 <SelectItem key={r} value={r}>
-                  {titleCase(r)}
+                  {t(titleCase(r))}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -97,7 +99,7 @@ export function LeadStatusChanger({ leadId, status }: { leadId: string; status: 
             disabled={pending}
             className="rounded-md border border-rose-300 px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40"
           >
-            Cancel deal
+            {t('Cancel deal')}
           </button>
         </div>
       )}

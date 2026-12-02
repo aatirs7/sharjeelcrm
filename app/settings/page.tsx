@@ -6,12 +6,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader, SectionLabel } from '@/components/page-header'
 import { OpsSettingsForm } from '@/components/settings/ops-settings-form'
 import { AiUsage } from '@/components/settings/ai-usage'
+import { getT } from '@/lib/i18n/server'
 import { RewardsForm, RepeatForm, BotAvatarForm, CryptoWalletsForm, CardLinksForm } from '@/components/settings/settings-forms'
 
 export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
-  const [s, bot, square] = await Promise.all([
+  const [t, s, bot, square] = await Promise.all([
+    getT(),
     getSettings(),
     getBotProfile(),
     squareConfigured() ? checkSquareConnection() : Promise.resolve(null),
@@ -19,10 +21,10 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader marker="settings" title="Settings" meta="business rules" />
+      <PageHeader marker={t('settings')} title={t('Settings')} meta={t('business rules')} />
 
       <div className="space-y-3" id="operations">
-        <SectionLabel>operations</SectionLabel>
+        <SectionLabel>{t('operations')}</SectionLabel>
         <Card>
           <CardContent className="py-5">
             <OpsSettingsForm ops={s.ops} keySaved={!!s.opsAnthropicKey} envKey={!!process.env.ANTHROPIC_API_KEY?.trim()} />
@@ -31,7 +33,7 @@ export default async function SettingsPage() {
       </div>
 
       <div className="space-y-3" id="ai-usage">
-        <SectionLabel>ai usage (estimate)</SectionLabel>
+        <SectionLabel>{t('ai usage (estimate)')}</SectionLabel>
         <Card>
           <CardContent className="py-5">
             <AiUsage />
@@ -40,21 +42,21 @@ export default async function SettingsPage() {
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>commission</SectionLabel>
+        <SectionLabel>{t('commission')}</SectionLabel>
         <Card>
           <CardContent className="space-y-4 py-5 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="font-medium">Flat commission per completed sale</div>
-                <div className="text-muted-foreground">Every referred sale pays this to the coach.</div>
+                <div className="font-medium">{t('Flat commission per completed sale')}</div>
+                <div className="text-muted-foreground">{t('Every referred sale pays this to the coach.')}</div>
               </div>
               <div className="font-mono text-lg">{formatCents(FLAT_COMMISSION_CENTS)}</div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
               <div>
-                <div className="font-medium">Repeat customers</div>
+                <div className="font-medium">{t('Repeat customers')}</div>
                 <div className="text-muted-foreground">
-                  Does the referrer earn again when their customer buys again?
+                  {t('Does the referrer earn again when their customer buys again?')}
                 </div>
               </div>
               <RepeatForm mode={s.repeatCommission} />
@@ -64,22 +66,21 @@ export default async function SettingsPage() {
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>payments</SectionLabel>
+        <SectionLabel>{t('payments')}</SectionLabel>
         <Card>
           <CardContent className="space-y-4 py-5 text-sm">
             <p className="text-muted-foreground">
-              Once a buyer picks a product in their Discord ticket, the bot asks whether they want to pay by
-              card or crypto.
+              {t('Once a buyer picks a product in their Discord ticket, the bot asks whether they want to pay by card or crypto.')}
             </p>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="font-medium">Card (Square)</div>
+                <div className="font-medium">{t('Card (Square)')}</div>
                 <div className="text-muted-foreground">
                   {square?.ok
-                    ? `Connected to ${square.locationName}. Each buyer gets their own Square checkout for the exact price, and the ticket marks itself paid and the sale is recorded here as soon as they pay.`
+                    ? t('Connected to {location}. Each buyer gets their own Square checkout for the exact price, and the ticket marks itself paid and the sale is recorded here as soon as they pay.', { location: square.locationName ?? '' })
                     : square
-                      ? `Square is set up but not responding: ${square.error}`
-                      : 'Square is not connected, so the bot uses the backup links below.'}
+                      ? t('Square is set up but not responding: {error}', { error: square.error ?? '' })
+                      : t('Square is not connected, so the bot uses the backup links below.')}
                 </div>
               </div>
               <span
@@ -89,26 +90,23 @@ export default async function SettingsPage() {
                     : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                 }`}
               >
-                {square?.ok ? 'connected' : 'not connected'}
+                {square?.ok ? t('connected') : t('not connected')}
               </span>
             </div>
             <div className="space-y-3 border-t border-border/60 pt-4">
               <div>
-                <div className="font-medium">Backup card links</div>
+                <div className="font-medium">{t('Backup card links')}</div>
                 <div className="text-muted-foreground">
-                  Only used if Square checkout is unavailable: the bot posts the link saved for the exact amount
-                  owed. Payments through these links are matched to their ticket automatically when it is clear
-                  which ticket they belong to.
+                  {t('Only used if Square checkout is unavailable: the bot posts the link saved for the exact amount owed. Payments through these links are matched to their ticket automatically when it is clear which ticket they belong to.')}
                 </div>
               </div>
               <CardLinksForm links={s.cardPaymentLinks} />
             </div>
             <div className="space-y-3 border-t border-border/60 pt-4">
               <div>
-                <div className="font-medium">Crypto wallets</div>
+                <div className="font-medium">{t('Crypto wallets')}</div>
                 <div className="text-muted-foreground">
-                  When a buyer chooses crypto, the bot posts these wallets in the ticket. Leave the list
-                  empty and the buyer is asked to wait for your reply instead.
+                  {t('When a buyer chooses crypto, the bot posts these wallets in the ticket. Leave the list empty and the buyer is asked to wait for your reply instead.')}
                 </div>
               </div>
               <CryptoWalletsForm wallets={s.cryptoAddresses} />
@@ -118,13 +116,13 @@ export default async function SettingsPage() {
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>discord bot</SectionLabel>
+        <SectionLabel>{t('discord bot')}</SectionLabel>
         <Card>
           <CardContent className="space-y-4 py-5 text-sm">
             <div>
-              <div className="font-medium">Profile picture</div>
+              <div className="font-medium">{t('Profile picture')}</div>
               <div className="text-muted-foreground">
-                The picture {bot?.username ?? 'the bot'} shows next to its messages in Discord.
+                {t('The picture {name} shows next to its messages in Discord.', { name: bot?.username ?? t('the bot') })}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-6">
@@ -134,19 +132,19 @@ export default async function SettingsPage() {
                   <img src={bot.avatarUrl} alt="" className="size-16 rounded-full border border-border/60" />
                 ) : (
                   <div className="flex size-16 items-center justify-center rounded-full border border-dashed border-border/60 font-mono text-[10px] text-muted-foreground">
-                    none
+                    {t('none')}
                   </div>
                 )}
                 <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                  current
+                  {t('current')}
                 </span>
               </div>
               <span className="text-muted-foreground">→</span>
               <div className="flex flex-col items-center gap-1.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/bot-avatar.png" alt="SA logo" className="size-16 rounded-full border border-border/60" />
+                <img src="/bot-avatar.png" alt={t('SA logo')} className="size-16 rounded-full border border-border/60" />
                 <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-                  SA logo
+                  {t('SA logo')}
                 </span>
               </div>
             </div>
@@ -154,7 +152,7 @@ export default async function SettingsPage() {
               <BotAvatarForm botName={bot.username} />
             ) : (
               <p className="text-muted-foreground">
-                Bot token not configured, so the picture can&apos;t be changed from here.
+                {t("Bot token not configured, so the picture can't be changed from here.")}
               </p>
             )}
           </CardContent>
@@ -162,16 +160,16 @@ export default async function SettingsPage() {
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>data export</SectionLabel>
+        <SectionLabel>{t('data export')}</SectionLabel>
         <Card>
           <CardContent className="flex flex-wrap gap-2 py-5 text-sm">
-            {['deals', 'customers', 'commissions', 'payouts', 'leaderboard'].map((t) => (
+            {['deals', 'customers', 'commissions', 'payouts', 'leaderboard'].map((x) => (
               <a
-                key={t}
-                href={`/api/export?type=${t}`}
+                key={x}
+                href={`/api/export?type=${x}`}
                 className="rounded-md border px-3 py-1.5 font-medium capitalize hover:bg-muted"
               >
-                {t}.csv
+                {x}.csv
               </a>
             ))}
           </CardContent>
@@ -179,11 +177,11 @@ export default async function SettingsPage() {
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>monthly leaderboard rewards</SectionLabel>
+        <SectionLabel>{t('monthly leaderboard rewards')}</SectionLabel>
         <Card>
           <CardContent className="py-5">
             <p className="mb-4 text-sm text-muted-foreground">
-              Bonuses paid to the top 3 coaches when each month is archived. Set to 0 for none.
+              {t('Bonuses paid to the top 3 coaches when each month is archived. Set to 0 for none.')}
             </p>
             <RewardsForm
               first={s.leaderboardRewards.first}

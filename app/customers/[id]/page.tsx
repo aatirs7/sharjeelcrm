@@ -18,8 +18,14 @@ import {
 import { CustomerRiskNotes } from '@/components/customers/customer-risk-notes'
 import { PageHeader } from '@/components/page-header'
 import { fmtDate } from '@/lib/dates'
+import { getLang, getT } from '@/lib/i18n/server'
 
-const NONE = <span className="text-muted-foreground/60">None</span>
+async function NoneText() {
+  const t = await getT()
+  return <span className="text-muted-foreground/60">{t('None')}</span>
+}
+
+const NONE = <NoneText />
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -32,6 +38,8 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  const t = await getT()
+  const lang = await getLang()
 
   const customer = await db.query.customers.findFirst({ where: eq(customers.id, id) })
   if (!customer) notFound()
@@ -50,8 +58,8 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
   return (
     <div className="space-y-6">
       <PageHeader
-        back={{ href: '/customers', label: 'Customers' }}
-        marker="customer"
+        back={{ href: '/customers', label: t('Customers') }}
+        marker={t('customer')}
         title={
           <span className="inline-flex items-center gap-3">
             {customer.avatarUrl && (
@@ -64,7 +72,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         meta={
           <span className="inline-flex flex-wrap items-center justify-center gap-2">
             <RiskStatusBadge status={customer.riskStatus} />
-            {customer.discordId && <span>Discord ID {customer.discordId}</span>}
+            {customer.discordId && <span>{t('Discord ID {id}', { id: customer.discordId })}</span>}
           </span>
         }
       />
@@ -72,19 +80,19 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Summary</CardTitle>
+            <CardTitle className="text-base">{t('Summary')}</CardTitle>
           </CardHeader>
           <CardContent>
-            <Row label="Display name" value={customer.displayName} />
-            <Row label="Total orders" value={customer.totalOrders} />
-            <Row label="Total spent" value={formatCents(customer.totalSpentCents)} />
+            <Row label={t('Display name')} value={customer.displayName} />
+            <Row label={t('Total orders')} value={customer.totalOrders} />
+            <Row label={t('Total spent')} value={formatCents(customer.totalSpentCents)} />
             <Row
-              label="Last purchase"
-              value={customer.lastPurchaseAt ? fmtDate(customer.lastPurchaseAt) : NONE}
+              label={t('Last purchase')}
+              value={customer.lastPurchaseAt ? fmtDate(customer.lastPurchaseAt, lang) : NONE}
             />
-            <Row label="Active warranties" value={activeWarranties} />
+            <Row label={t('Active warranties')} value={activeWarranties} />
             <Row
-              label="Refunds / disputes"
+              label={t('Refunds / disputes')}
               value={history.filter((o) => o.paymentStatus === 'refunded' || o.paymentStatus === 'chargeback').length}
             />
           </CardContent>
@@ -92,7 +100,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Risk &amp; notes</CardTitle>
+            <CardTitle className="text-base">{t('Risk & notes')}</CardTitle>
           </CardHeader>
           <CardContent>
             <CustomerRiskNotes
@@ -106,24 +114,24 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Order history</CardTitle>
+          <CardTitle className="text-base">{t('Order history')}</CardTitle>
         </CardHeader>
         <CardContent className="px-0">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-6">Package</TableHead>
-                <TableHead className="text-right">Price</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Warranty</TableHead>
-                <TableHead className="pr-6">Date</TableHead>
+                <TableHead className="pl-6">{t('Package')}</TableHead>
+                <TableHead className="text-right">{t('Price')}</TableHead>
+                <TableHead>{t('Status')}</TableHead>
+                <TableHead>{t('Warranty')}</TableHead>
+                <TableHead className="pr-6">{t('Date')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {history.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                    No orders.
+                    {t('No orders.')}
                   </TableCell>
                 </TableRow>
               )}
@@ -142,13 +150,13 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
                     </TableCell>
                     <TableCell>
                       {wstate === 'none' ? (
-                        <span className="text-muted-foreground/60">None</span>
+                        <span className="text-muted-foreground/60">{t('None')}</span>
                       ) : (
                         <WarrantyBadge state={wstate} />
                       )}
                     </TableCell>
                     <TableCell className="pr-6 text-muted-foreground">
-                      {fmtDate(o.createdAt)}
+                      {fmtDate(o.createdAt, lang)}
                     </TableCell>
                   </TableRow>
                 )

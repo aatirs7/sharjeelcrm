@@ -12,6 +12,7 @@ import { fmtDate as formatDate } from '@/lib/dates'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { RequestPayoutButton } from '@/components/payouts/payout-request'
 import { PageHeader, SectionLabel } from '@/components/page-header'
+import { PartnerPortal } from '@/components/partners/portal'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   Table,
@@ -327,6 +328,9 @@ export default async function CoachDashboard() {
           </Table>
         </div>
       </div>
+
+      {/* Partner Hub: content, resources, agreement, links. Switched on with PARTNER_PORTAL=true. */}
+      {process.env.PARTNER_PORTAL === 'true' && <PartnerPortal coachId={coachId!} />}
     </div>
   )
 }

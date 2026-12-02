@@ -12,7 +12,8 @@ import { DeliveredList, type DeliveryRow } from '@/components/operations/deliver
 import { TidyList, type TidyRow } from '@/components/operations/tidy-list'
 import { ResolvedList } from '@/components/operations/resolved-list'
 import { AskBar } from '@/components/search/ask-bar'
-import { ageText } from '@/lib/ops/alerts'
+import { localAge } from '@/components/operations/age'
+import { getT } from '@/lib/i18n/server'
 import { cn } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
@@ -37,7 +38,9 @@ export default async function OperationsPage({
   searchParams: Promise<{ tab?: string; item?: string }>
 }) {
   const sp = await searchParams
-  const tab: Tab = (TABS.find((t) => t.key === sp.tab)?.key ?? 'attention') as Tab
+  const t = await getT()
+  const ageText = (ms: number) => localAge(ms, t)
+  const tab: Tab = (TABS.find((x) => x.key === sp.tab)?.key ?? 'attention') as Tab
   const now = new Date()
 
   const [ops, aiOn, askOn, healthRow, open] = await Promise.all([
@@ -103,27 +106,27 @@ export default async function OperationsPage({
   const lastRun = health?.lastRunAt ? new Date(health.lastRunAt) : null
   const stale = !lastRun || now.getTime() - lastRun.getTime() > 20 * 60_000
   const status = !lastRun
-    ? 'not checked yet'
-    : `checked ${ageText(now.getTime() - lastRun.getTime())} ago`
+    ? t('not checked yet')
+    : t('checked {age} ago', { age: ageText(now.getTime() - lastRun.getTime()) })
 
   return (
     <div className="space-y-6">
       <PageHeader
-        marker="operations"
-        title="Operations"
+        marker={t('operations')}
+        title={t('Operations')}
         meta={
           <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
             <span className={cn(stale && 'text-amber-600 dark:text-amber-400')}>{status}</span>
             <span>·</span>
-            <span>alerts {ops.alertsEnabled ? 'on' : 'off (silent)'}</span>
+            <span>{ops.alertsEnabled ? t('alerts on') : t('alerts off (silent)')}</span>
             <span>·</span>
-            <span>ai drafts {aiOn ? 'on' : 'off'}</span>
+            <span>{aiOn ? t('ai drafts on') : t('ai drafts off')}</span>
           </span>
         }
       />
       {health?.lastError && (
         <p className="mx-auto max-w-2xl rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-center text-xs text-amber-700 dark:text-amber-300">
-          The last check had a problem: {health.lastError}
+          {t('The last check had a problem: {error}', { error: health.lastError })}
         </p>
       )}
 
@@ -132,25 +135,25 @@ export default async function OperationsPage({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <MetricCard label="Waiting for a reply" value={waiting.length} sub={oldestWait ? `oldest ${ageText(now.getTime() - new Date(oldestWait).getTime())}` : 'nobody waiting'} />
-        <MetricCard label="Delayed orders" value={delayed.length} sub={`paid over ${ops.delayHours}h, not delivered`} />
-        <MetricCard label="Payment problems" value={payments.length} sub="chargebacks and refunds" />
-        <MetricCard label="Escalated" value={escalated.length} sub="waiting on a manager" />
-        <MetricCard label="Delivered, not marked" value={deliveries.length} sub="login sent in the ticket" />
+        <MetricCard label={t('Waiting for a reply')} value={waiting.length} sub={oldestWait ? t('oldest {age}', { age: ageText(now.getTime() - new Date(oldestWait).getTime()) }) : t('nobody waiting')} />
+        <MetricCard label={t('Delayed orders')} value={delayed.length} sub={t('paid over {hours}h, not delivered', { hours: ops.delayHours })} />
+        <MetricCard label={t('Payment problems')} value={payments.length} sub={t('chargebacks and refunds')} />
+        <MetricCard label={t('Escalated')} value={escalated.length} sub={t('waiting on a manager')} />
+        <MetricCard label={t('Delivered, not marked')} value={deliveries.length} sub={t('login sent in the ticket')} />
       </div>
 
       <nav className="flex flex-wrap items-center justify-center gap-1 border-b border-border/60 pb-3">
-        {TABS.map((t) => (
+        {TABS.map((tb) => (
           <Link
-            key={t.key}
-            href={`/operations?tab=${t.key}`}
+            key={tb.key}
+            href={`/operations?tab=${tb.key}`}
             className={cn(
               'rounded-md px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors',
-              tab === t.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+              tab === tb.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
-            {t.label}
-            {t.key === 'delivered' && deliveries.length > 0 && <span className="ml-1.5 tabular-nums">{deliveries.length}</span>}
+            {t(tb.label)}
+            {tb.key === 'delivered' && deliveries.length > 0 && <span className="ml-1.5 tabular-nums">{deliveries.length}</span>}
           </Link>
         ))}
       </nav>
@@ -158,9 +161,9 @@ export default async function OperationsPage({
       {tab === 'attention' && (
         <div className="grid gap-5 lg:grid-cols-12">
           <div className={cn('space-y-6', selected ? 'lg:col-span-5' : 'lg:col-span-12 mx-auto w-full max-w-3xl')}>
-            <ItemList title="needs a reply or action" items={sortAttention(attention.filter((x) => !quiet(x) && x.status !== 'snoozed'))} selectedId={selected?.id ?? null} emptyText="Nothing needs attention right now." />
-            <ItemList title="probably done (no alert)" items={sortAttention(attention.filter(quiet))} selectedId={selected?.id ?? null} collapsed />
-            <ItemList title="snoozed" items={sortAttention(attention.filter((x) => x.status === 'snoozed'))} selectedId={selected?.id ?? null} collapsed />
+            <ItemList title={t('needs a reply or action')} items={sortAttention(attention.filter((x) => !quiet(x) && x.status !== 'snoozed'))} selectedId={selected?.id ?? null} emptyText={t('Nothing needs attention right now.')} />
+            <ItemList title={t('probably done (no alert)')} items={sortAttention(attention.filter(quiet))} selectedId={selected?.id ?? null} collapsed />
+            <ItemList title={t('snoozed')} items={sortAttention(attention.filter((x) => x.status === 'snoozed'))} selectedId={selected?.id ?? null} collapsed />
           </div>
           {selected && (
             <div className="lg:col-span-7">

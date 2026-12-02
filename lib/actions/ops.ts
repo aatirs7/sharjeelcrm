@@ -18,8 +18,9 @@ import { contextFor, labelAndDraft, recentMessages } from '../ops/watch'
 import { saveAnthropicKey } from '../ops/secret'
 import { askCrm, LOOKUP_LABELS } from '../ops/ask'
 import { assistantAvailable, opsAiAvailable } from '../ops/assistant-access'
-import { getLang } from '../i18n/server'
+import { getLang, getT } from '../i18n/server'
 import { effectiveCan, type Role } from '../permissions'
+import { titleCase } from '../labels'
 
 /**
  * Operations page actions. Every one checks permission on the server and
@@ -60,18 +61,19 @@ const OPEN = ['open', 'escalated', 'snoozed']
  * A claim on the item stops two people (or two clicks) sending twice.
  */
 export async function approveAndSend(itemId: string, text: string, basedOnMessageId: string): Promise<ActionResult> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, error: 'You need to be signed in as staff.' }
+    return { ok: false, error: t('You need to be signed in as staff.') }
   }
   const ops = await getSetting('ops')
   if ((RANK[who.role as keyof typeof RANK] ?? 0) < RANK[ops.approveRole]) {
-    return { ok: false, error: `Only ${ops.approveRole}s and above can send replies.` }
+    return { ok: false, error: t('Only {role} and above can send replies.', { role: t(titleCase(ops.approveRole)) }) }
   }
   const body = cleanReply(text)
-  if (!body) return { ok: false, error: 'The reply is empty.' }
+  if (!body) return { ok: false, error: t('The reply is empty.') }
 
   const [claimed] = await db
     .update(opsItems)
@@ -84,20 +86,20 @@ export async function approveAndSend(itemId: string, text: string, basedOnMessag
       ),
     )
     .returning()
-  if (!claimed) return { ok: false, error: 'This was just answered or closed by someone else. The page has been refreshed.' }
+  if (!claimed) return { ok: false, error: t('This was just answered or closed by someone else. The page has been refreshed.') }
   const release = () => db.update(opsItems).set({ sendingAt: null }).where(eq(opsItems.id, itemId))
 
   try {
     if (!claimed.channelId) {
       await release()
-      return { ok: false, error: 'This item has no ticket to reply in.' }
+      return { ok: false, error: t('This item has no ticket to reply in.') }
     }
     let channel: DiscordChannel
     try {
       channel = await dget<DiscordChannel>(`/channels/${claimed.channelId}`)
     } catch {
       await release()
-      return { ok: false, error: 'This ticket has been closed in Discord, so the reply was not sent.' }
+      return { ok: false, error: t('This ticket has been closed in Discord, so the reply was not sent.') }
     }
     const [scan, lead] = await Promise.all([
       db.query.opsTicketScans.findFirst({ where: eq(opsTicketScans.channelId, claimed.channelId) }),
@@ -110,18 +112,18 @@ export async function approveAndSend(itemId: string, text: string, basedOnMessag
     if (!st.waitingSince) {
       await release()
       done()
-      return { ok: false, error: 'Someone already answered in the ticket, so this was not sent.' }
+      return { ok: false, error: t('Someone already answered in the ticket, so this was not sent.') }
     }
     if (st.waitingIds.at(-1) !== basedOnMessageId) {
       await release()
       done()
-      return { ok: false, error: 'The customer sent a new message. Read it first; the page has been refreshed.' }
+      return { ok: false, error: t('The customer sent a new message. Read it first; the page has been refreshed.') }
     }
 
     const messageId = await postMessage(claimed.channelId, { content: body, allowed_mentions: { parse: [] } })
     if (!messageId) {
       await release()
-      return { ok: false, error: 'Discord did not accept the message. Try again in a moment.' }
+      return { ok: false, error: t('Discord did not accept the message. Try again in a moment.') }
     }
     const now = new Date()
     await db
@@ -153,50 +155,52 @@ export async function approveAndSend(itemId: string, text: string, basedOnMessag
       summary: `${who.name} sent a reply in #${claimed.channelName}${claimed.draftText ? (edited ? ' (AI draft, edited)' : ' (AI draft)') : ''}`,
     })
     done()
-    return { ok: true, message: 'Sent in the ticket.' }
+    return { ok: true, message: t('Sent in the ticket.') }
   } catch (err) {
     await release()
     console.error('[ops] send failed', err)
-    return { ok: false, error: 'Something went wrong while sending. Nothing was posted.' }
+    return { ok: false, error: t('Something went wrong while sending. Nothing was posted.') }
   }
 }
 
 // ---------------------------------------------------------------- AI draft
 
 export async function regenerateDraft(itemId: string): Promise<ActionResult> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, error: 'You need to be signed in as staff.' }
+    return { ok: false, error: t('You need to be signed in as staff.') }
   }
-  if (!(await opsAiAvailable())) return { ok: false, error: 'AI drafts are not switched on yet.' }
+  if (!(await opsAiAvailable())) return { ok: false, error: t('AI drafts are not switched on yet.') }
   const item = await getItem(itemId)
-  if (!item || item.kind !== 'customer_waiting') return { ok: false, error: 'Nothing to draft for this item.' }
+  if (!item || item.kind !== 'customer_waiting') return { ok: false, error: t('Nothing to draft for this item.') }
   if (item.draftedAt && Date.now() - item.draftedAt.getTime() < 15_000) {
-    return { ok: false, error: 'A draft was just made. Give it a few seconds.' }
+    return { ok: false, error: t('A draft was just made. Give it a few seconds.') }
   }
   const ops = await getSetting('ops')
   const res = await labelAndDraft(item, ops, undefined, who.name)
   done()
-  if (res === 'drafted') return { ok: true, message: 'New draft ready.' }
-  if (res === 'labelled') return { ok: true, message: 'The AI thinks no reply is needed. You can still write one.' }
-  if (res === 'skipped') return { ok: false, error: 'The customer is no longer waiting in this ticket.' }
+  if (res === 'drafted') return { ok: true, message: t('New draft ready.') }
+  if (res === 'labelled') return { ok: true, message: t('The AI thinks no reply is needed. You can still write one.') }
+  if (res === 'skipped') return { ok: false, error: t('The customer is no longer waiting in this ticket.') }
   const fresh = await getItem(itemId)
-  return { ok: false, error: fresh?.aiError || 'The AI could not draft a reply. Write one yourself.' }
+  return { ok: false, error: fresh?.aiError || t('The AI could not draft a reply. Write one yourself.') }
 }
 
 // ---------------------------------------------------------------- triage actions
 
 export async function escalateItem(itemId: string, note: string): Promise<ActionResult> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, error: 'You need to be signed in as staff.' }
+    return { ok: false, error: t('You need to be signed in as staff.') }
   }
   const item = await getItem(itemId)
-  if (!item || !OPEN.includes(item.status)) return { ok: false, error: 'This item is already closed.' }
+  if (!item || !OPEN.includes(item.status)) return { ok: false, error: t('This item is already closed.') }
   const clean = note.trim().slice(0, 500)
   await db
     .update(opsItems)
@@ -221,7 +225,7 @@ export async function escalateItem(itemId: string, note: string): Promise<Action
     0x8b5cf6,
   ).catch(() => false)
   done()
-  return { ok: true, message: 'Escalated. Managers have been told in Discord.' }
+  return { ok: true, message: t('Escalated. Managers have been told in Discord.') }
 }
 
 const RESOLUTIONS: Record<string, string> = {
@@ -233,11 +237,12 @@ const RESOLUTIONS: Record<string, string> = {
 }
 
 export async function resolveItem(itemId: string, reason: keyof typeof RESOLUTIONS | string): Promise<ActionResult> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, error: 'You need to be signed in as staff.' }
+    return { ok: false, error: t('You need to be signed in as staff.') }
   }
   const resolution = RESOLUTIONS[reason] ?? RESOLUTIONS.other
   const [row] = await db
@@ -245,18 +250,19 @@ export async function resolveItem(itemId: string, reason: keyof typeof RESOLUTIO
     .set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: who.name, resolution, sendingAt: null })
     .where(and(eq(opsItems.id, itemId), inArray(opsItems.status, OPEN)))
     .returning({ id: opsItems.id })
-  if (!row) return { ok: false, error: 'This item is already closed.' }
+  if (!row) return { ok: false, error: t('This item is already closed.') }
   await event(itemId, 'resolved', who.name, { resolution })
   done()
-  return { ok: true, message: resolution }
+  return { ok: true, message: t(resolution) }
 }
 
 export async function snoozeItem(itemId: string, hours: number): Promise<ActionResult> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, error: 'You need to be signed in as staff.' }
+    return { ok: false, error: t('You need to be signed in as staff.') }
   }
   const h = Math.min(Math.max(Math.round(hours), 1), 24 * 7)
   const until = new Date(Date.now() + h * 3_600_000)
@@ -265,10 +271,10 @@ export async function snoozeItem(itemId: string, hours: number): Promise<ActionR
     .set({ status: 'snoozed', snoozedUntil: until })
     .where(and(eq(opsItems.id, itemId), inArray(opsItems.status, OPEN)))
     .returning({ id: opsItems.id })
-  if (!row) return { ok: false, error: 'This item is already closed.' }
+  if (!row) return { ok: false, error: t('This item is already closed.') }
   await event(itemId, 'snoozed', who.name, { hours: h })
   done()
-  return { ok: true, message: `Snoozed for ${h >= 24 ? `${Math.round(h / 24)} day${h >= 48 ? 's' : ''}` : `${h} hours`}.` }
+  return { ok: true, message: h >= 24 ? t('Snoozed for {n} day(s).', { n: Math.round(h / 24) }) : t('Snoozed for {n} hours.', { n: h }) }
 }
 
 // ---------------------------------------------------------------- delivery
@@ -279,14 +285,15 @@ export async function snoozeItem(itemId: string, hours: number): Promise<ActionR
  * Old deals skip the proof/confirmation tasks (they would only be noise).
  */
 export async function markDelivered(entries: { orderId: string; at: string | null }[]): Promise<ActionResult> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, error: 'You need to be signed in as staff.' }
+    return { ok: false, error: t('You need to be signed in as staff.') }
   }
-  if (!entries.length) return { ok: false, error: 'Nothing selected.' }
-  if (entries.length > 300) return { ok: false, error: 'Mark at most 300 at a time.' }
+  if (!entries.length) return { ok: false, error: t('Nothing selected.') }
+  if (entries.length > 300) return { ok: false, error: t('Mark at most 300 at a time.') }
   let ok = 0
   const failed: string[] = []
   for (const e of entries) {
@@ -302,17 +309,23 @@ export async function markDelivered(entries: { orderId: string; at: string | nul
   done()
   revalidatePath('/')
   revalidatePath('/orders')
-  if (!ok) return { ok: false, error: failed[0] ?? 'Nothing was marked.' }
-  return { ok: true, message: `Marked ${ok} delivered${failed.length ? `, ${failed.length} skipped` : ''}.` }
+  if (!ok) return { ok: false, error: failed[0] ? t(failed[0]) : t('Nothing was marked.') }
+  return {
+    ok: true,
+    message: failed.length
+      ? t('Marked {ok} delivered, {skipped} skipped.', { ok, skipped: failed.length })
+      : t('Marked {ok} delivered.', { ok }),
+  }
 }
 
 // ---------------------------------------------------------------- settings
 
 export async function saveOpsSettings(input: Partial<OpsSettings>): Promise<ActionResult> {
+  const t = await getT()
   try {
     await requireCapability('settings')
   } catch {
-    return { ok: false, error: 'Only the owner can change Operations settings.' }
+    return { ok: false, error: t('Only the owner can change Operations settings.') }
   }
   const cur = await getSetting('ops')
   const num = (v: unknown, min: number, max: number, fallback: number) => {
@@ -336,49 +349,51 @@ export async function saveOpsSettings(input: Partial<OpsSettings>): Promise<Acti
   await logAudit({ action: 'settings.ops', entity: 'settings', summary: 'Updated Operations settings' })
   done()
   revalidatePath('/settings')
-  return { ok: true, message: 'Saved.' }
+  return { ok: true, message: t('Saved.') }
 }
 
 /** Check the Claude key works (a free model lookup) before storing it, encrypted. */
 export async function saveClaudeKey(key: string | null): Promise<ActionResult> {
+  const t = await getT()
   try {
     await requireCapability('settings')
   } catch {
-    return { ok: false, error: 'Only the owner can change the Claude API key.' }
+    return { ok: false, error: t('Only the owner can change the Claude API key.') }
   }
   const k = key?.trim() || null
   if (k) {
-    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) return { ok: false, error: 'That does not look like a Claude API key (it starts with sk-ant-).' }
+    if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) return { ok: false, error: t('That does not look like a Claude API key (it starts with sk-ant-).') }
     try {
       await new Anthropic({ apiKey: k, maxRetries: 1, timeout: 15_000 }).models.retrieve(TRIAGE_MODEL)
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) return { ok: false, error: 'Claude rejected this key. Copy it again from console.anthropic.com.' }
-      if (!(err instanceof Anthropic.APIError)) return { ok: false, error: 'Could not reach Claude to check the key. Try again.' }
+      if (err instanceof Anthropic.AuthenticationError) return { ok: false, error: t('Claude rejected this key. Copy it again from console.anthropic.com.') }
+      if (!(err instanceof Anthropic.APIError)) return { ok: false, error: t('Could not reach Claude to check the key. Try again.') }
     }
   }
   await saveAnthropicKey(k)
   await logAudit({ action: 'settings.ops_key', entity: 'settings', summary: k ? 'Saved the Claude API key' : 'Removed the Claude API key' })
   done()
   revalidatePath('/settings')
-  return { ok: true, message: k ? 'Key saved. Drafts start on the next check (within 5 minutes).' : 'Key removed.' }
+  return { ok: true, message: k ? t('Key saved. Drafts start on the next check (within 5 minutes).') : t('Key removed.') }
 }
 
 // ---------------------------------------------------------------- ask the CRM
 
 export async function askTheCrm(question: string, history: { q: string; a: string }[] = []): Promise<{ ok: boolean; answer: string; lookups: string[] }> {
+  const t = await getT()
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
-    return { ok: false, answer: 'You need to be signed in as staff.', lookups: [] }
+    return { ok: false, answer: t('You need to be signed in as staff.'), lookups: [] }
   }
-  if (!(await assistantAvailable())) return { ok: false, answer: 'The assistant is not switched on yet.', lookups: [] }
+  if (!(await assistantAvailable())) return { ok: false, answer: t('The assistant is not switched on yet.'), lookups: [] }
   const q = question.trim()
-  if (q.length < 3) return { ok: false, answer: 'Type a question first.', lookups: [] }
+  if (q.length < 3) return { ok: false, answer: t('Type a question first.'), lookups: [] }
   const overrides = await getSetting('roleOverrides')
   const money = effectiveCan(who.role as Role, 'financials', overrides)
   const lang = await getLang()
   const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [], 'assistant', lang)
   await db.insert(opsEvents).values({ itemId: null, action: 'asked', actor: who.name, detail: { question: q.slice(0, 500), lookups: res.lookups, usage: res.usage ?? null } })
-  return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => LOOKUP_LABELS[l] ?? l) }
+  return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => t(LOOKUP_LABELS[l] ?? l)) }
 }

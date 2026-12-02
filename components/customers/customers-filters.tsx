@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import { riskStatus } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import {
   Select,
   SelectContent,
@@ -13,6 +14,7 @@ import {
 
 export function CustomersFilters({ risk }: { risk: string }) {
   const router = useRouter()
+  const t = useT()
   const params = useSearchParams()
 
   function setParam(value: string) {
@@ -24,21 +26,21 @@ export function CustomersFilters({ risk }: { risk: string }) {
   }
 
   const items = [
-    { value: 'all', label: 'All risk levels' },
-    ...riskStatus.enumValues.map((r) => ({ value: r, label: titleCase(r) })),
+    { value: 'all', label: t('All risk levels') },
+    ...riskStatus.enumValues.map((r) => ({ value: r, label: t(titleCase(r)) })),
   ]
 
   return (
     <div className="flex justify-center">
       <Select items={items} value={risk} onValueChange={(v) => setParam(v ?? 'all')}>
-        <SelectTrigger aria-label="Filter by risk level" className="w-full sm:w-[200px]">
+        <SelectTrigger aria-label={t('Filter by risk level')} className="w-full sm:w-[200px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All risk levels</SelectItem>
+          <SelectItem value="all">{t('All risk levels')}</SelectItem>
           {riskStatus.enumValues.map((r) => (
             <SelectItem key={r} value={r}>
-              {titleCase(r)}
+              {t(titleCase(r))}
             </SelectItem>
           ))}
         </SelectContent>

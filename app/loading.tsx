@@ -1,7 +1,12 @@
+'use client'
+
+import { useT } from '@/lib/i18n/client'
+
 /** Shown while a page's data loads, instead of the old page sitting there. */
 export default function Loading() {
+  const t = useT()
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Loading">
+    <div className="space-y-6" aria-busy="true" aria-label={t('Loading')}>
       <div className="flex flex-col items-center gap-3 border-b border-border/60 pb-6">
         <div className="h-3 w-24 animate-pulse rounded bg-muted" />
         <div className="h-8 w-56 animate-pulse rounded bg-muted" />

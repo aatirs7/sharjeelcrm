@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { CATEGORY_LABELS } from '@/lib/ops/labels'
 import { cn } from '@/lib/utils'
+import { getT } from '@/lib/i18n/server'
+import type { TFn } from '@/lib/i18n/core'
 
 export interface ListItem {
   id: string
@@ -29,16 +31,17 @@ const DOT: Record<string, string> = {
   low: 'bg-muted-foreground/40',
 }
 
-function headline(i: ListItem): string {
-  if (i.kind === 'delayed_order') return `Paid ${i.age} ago, not delivered${i.product ? ` · ${i.product}` : ''}`
-  if (i.kind === 'payment_problem') return 'Chargeback or refund on this order'
+function headline(i: ListItem, t: TFn): string {
+  if (i.kind === 'delayed_order') return `${t('Paid {age} ago, not delivered', { age: i.age })}${i.product ? ` · ${i.product}` : ''}`
+  if (i.kind === 'payment_problem') return t('Chargeback or refund on this order')
   if (i.summary) return i.summary
-  if (i.probablyDone) return 'Customer acknowledged, probably no reply needed'
-  return `Customer waiting ${i.age} for a reply`
+  if (i.probablyDone) return t('Customer acknowledged, probably no reply needed')
+  return t('Customer waiting {age} for a reply', { age: i.age })
 }
 
-function Row({ i, selected }: { i: ListItem; selected: boolean }) {
-  const label = i.category ? CATEGORY_LABELS[i.category as keyof typeof CATEGORY_LABELS] ?? i.category : null
+function Row({ i, selected, t }: { i: ListItem; selected: boolean; t: TFn }) {
+  const known = i.category ? CATEGORY_LABELS[i.category as keyof typeof CATEGORY_LABELS] : undefined
+  const label = i.category ? (known ? t(known) : i.category) : null
   const dot = i.kind === 'payment_problem' ? 'bg-red-500' : i.kind === 'delayed_order' ? 'bg-amber-500' : DOT[i.urgency ?? 'normal'] ?? DOT.normal
   return (
     <Link
@@ -52,17 +55,17 @@ function Row({ i, selected }: { i: ListItem; selected: boolean }) {
       <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', dot)} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="font-medium">{i.channelName ?? i.deal ?? (i.product ? `${i.product}` : 'Order')}</span>
+          <span className="font-medium">{i.channelName ?? i.deal ?? (i.product ? `${i.product}` : t('Order'))}</span>
           {i.customer && <span className="truncate text-xs text-muted-foreground">{i.customer}</span>}
           <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{i.age}</span>
         </span>
-        <span className="mt-0.5 block text-sm text-muted-foreground line-clamp-2">{headline(i)}</span>
+        <span className="mt-0.5 block text-sm text-muted-foreground line-clamp-2">{headline(i, t)}</span>
         <span className="mt-1.5 flex flex-wrap gap-1.5">
-          {i.status === 'escalated' && <Chip className="bg-violet-500/12 text-violet-700 dark:text-violet-300">escalated</Chip>}
+          {i.status === 'escalated' && <Chip className="bg-violet-500/12 text-violet-700 dark:text-violet-300">{t('escalated')}</Chip>}
           {label && <Chip>{label}</Chip>}
-          {i.hasDraft && <Chip className="bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">reply drafted</Chip>}
-          {i.baseline && <Chip className="opacity-70">from before launch</Chip>}
-          {i.status === 'snoozed' && i.snoozedUntil && <Chip>snoozed</Chip>}
+          {i.hasDraft && <Chip className="bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">{t('reply drafted')}</Chip>}
+          {i.baseline && <Chip className="opacity-70">{t('from before launch')}</Chip>}
+          {i.status === 'snoozed' && i.snoozedUntil && <Chip>{t('snoozed')}</Chip>}
         </span>
       </span>
     </Link>
@@ -77,7 +80,7 @@ function Chip({ children, className }: { children: React.ReactNode; className?: 
   )
 }
 
-export function ItemList({
+export async function ItemList({
   title,
   items,
   selectedId,
@@ -91,10 +94,11 @@ export function ItemList({
   collapsed?: boolean
 }) {
   if (!items.length && !emptyText) return null
+  const t = await getT()
   const body = items.length ? (
     <div className="space-y-2">
       {items.map((i) => (
-        <Row key={i.id} i={i} selected={i.id === selectedId} />
+        <Row key={i.id} i={i} selected={i.id === selectedId} t={t} />
       ))}
     </div>
   ) : (

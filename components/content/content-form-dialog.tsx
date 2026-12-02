@@ -22,9 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useT } from '@/lib/i18n/client'
 
 export function ContentFormDialog({ coaches }: { coaches: { id: string; name: string }[] }) {
   const router = useRouter()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [coachId, setCoachId] = useState(coaches[0]?.id ?? '')
@@ -38,7 +40,7 @@ export function ContentFormDialog({ coaches }: { coaches: { id: string; name: st
   const [revenue, setRevenue] = useState('')
 
   function submit() {
-    if (!coachId) return toast.error('Pick a coach')
+    if (!coachId) return toast.error(t('Pick a coach'))
     startTransition(async () => {
       try {
         await createContent({
@@ -52,12 +54,12 @@ export function ContentFormDialog({ coaches }: { coaches: { id: string; name: st
           buyers,
           revenueDollars: revenue,
         })
-        toast.success('Content logged')
+        toast.success(t('Content logged'))
         setOpen(false)
         setVideo('')
         router.refresh()
       } catch {
-        toast.error('Could not save content')
+        toast.error(t('Could not save content'))
       }
     })
   }
@@ -71,14 +73,14 @@ export function ContentFormDialog({ coaches }: { coaches: { id: string; name: st
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button>Log content</Button>} />
+      <DialogTrigger render={<Button>{t('Log content')}</Button>} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Log content</DialogTitle>
+          <DialogTitle>{t('Log content')}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label>Coach</Label>
+            <Label>{t('Coach')}</Label>
             <Select value={coachId} onValueChange={(v) => setCoachId(v ?? '')}>
               <SelectTrigger>
                 <SelectValue />
@@ -93,30 +95,30 @@ export function ContentFormDialog({ coaches }: { coaches: { id: string; name: st
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ct-video">Video link</Label>
+            <Label htmlFor="ct-video">{t('Video link')}</Label>
             <Input id="ct-video" value={video} onChange={(e) => setVideo(e.target.value)} placeholder="https://tiktok.com/..." />
           </div>
           <div className="grid grid-cols-3 gap-3">
-            {num(views, setViews, 'Views', 'ct-views')}
-            {num(comments, setComments, 'Comments', 'ct-comments')}
-            {num(dms, setDms, 'DMs', 'ct-dms')}
+            {num(views, setViews, t('Views'), 'ct-views')}
+            {num(comments, setComments, t('Comments'), 'ct-comments')}
+            {num(dms, setDms, t('DMs'), 'ct-dms')}
           </div>
           <div className="grid grid-cols-3 gap-3">
-            {num(leads, setLeads, 'Leads', 'ct-leads')}
-            {num(tickets, setTickets, 'Tickets', 'ct-tickets')}
-            {num(buyers, setBuyers, 'Buyers', 'ct-buyers')}
+            {num(leads, setLeads, t('Leads'), 'ct-leads')}
+            {num(tickets, setTickets, t('Tickets'), 'ct-tickets')}
+            {num(buyers, setBuyers, t('Buyers'), 'ct-buyers')}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ct-rev">Revenue ($)</Label>
+            <Label htmlFor="ct-rev">{t('Revenue ($)')}</Label>
             <Input id="ct-rev" type="number" value={revenue} onChange={(e) => setRevenue(e.target.value)} />
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button onClick={submit} disabled={pending}>
-            {pending ? 'Saving…' : 'Save'}
+            {pending ? t('Saving…') : t('Save')}
           </Button>
         </DialogFooter>
       </DialogContent>

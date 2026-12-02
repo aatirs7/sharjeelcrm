@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Bell, BellOff } from 'lucide-react'
+import { useT } from '@/lib/i18n/client'
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4)
@@ -19,6 +20,7 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
  * it server-side; disabling removes it. Hidden where the browser cannot push.
  */
 export function PushToggle() {
+  const t = useT()
   const [supported, setSupported] = useState(false)
   const [on, setOn] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -38,14 +40,14 @@ export function PushToggle() {
     try {
       const perm = await Notification.requestPermission()
       if (perm !== 'granted') {
-        toast.error('Notifications were blocked. Allow them in your browser settings.')
+        toast.error(t('Notifications were blocked. Allow them in your browser settings.'))
         return
       }
       const reg = await navigator.serviceWorker.register('/sw.js')
       await navigator.serviceWorker.ready
       const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
       if (!key) {
-        toast.error('Notifications are not configured yet.')
+        toast.error(t('Notifications are not configured yet.'))
         return
       }
       const sub = await reg.pushManager.subscribe({
@@ -59,9 +61,9 @@ export function PushToggle() {
       })
       if (!res.ok) throw new Error('save failed')
       setOn(true)
-      toast.success('Notifications on. This device will get new order alerts.')
+      toast.success(t('Notifications on. This device will get new order alerts.'))
     } catch {
-      toast.error('Could not turn on notifications.')
+      toast.error(t('Could not turn on notifications.'))
     } finally {
       setBusy(false)
     }
@@ -81,9 +83,9 @@ export function PushToggle() {
         await sub.unsubscribe()
       }
       setOn(false)
-      toast.success('Notifications off on this device.')
+      toast.success(t('Notifications off on this device.'))
     } catch {
-      toast.error('Could not turn off notifications.')
+      toast.error(t('Could not turn off notifications.'))
     } finally {
       setBusy(false)
     }
@@ -96,8 +98,8 @@ export function PushToggle() {
       type="button"
       onClick={on ? disable : enable}
       disabled={busy}
-      aria-label={on ? 'Phone alerts on (tap to turn off)' : 'Turn on phone alerts'}
-      title={busy ? 'One sec…' : on ? 'Phone alerts on' : 'Turn on phone alerts'}
+      aria-label={on ? t('Phone alerts on (tap to turn off)') : t('Turn on phone alerts')}
+      title={busy ? t('One sec…') : on ? t('Phone alerts on') : t('Turn on phone alerts')}
       className="relative grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
     >
       {on ? <Bell className="size-4" /> : <BellOff className="size-4" />}

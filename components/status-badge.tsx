@@ -1,4 +1,7 @@
+'use client'
+
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n/client'
 import {
   titleCase,
   LEAD_STATUS_CLASSES,
@@ -9,6 +12,7 @@ import {
 } from '@/lib/labels'
 
 function Pill({ value, classes }: { value: string; classes: string }) {
+  const t = useT()
   return (
     <span
       className={cn(
@@ -16,7 +20,7 @@ function Pill({ value, classes }: { value: string; classes: string }) {
         classes
       )}
     >
-      {titleCase(value)}
+      {t(titleCase(value))}
     </span>
   )
 }

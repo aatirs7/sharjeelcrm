@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { useT } from '@/lib/i18n/client'
 import { assignInventoryToOrder, releaseInventory } from '@/lib/actions/products'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,6 +25,7 @@ export function InventoryAttach({
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const t = useT()
   const [pick, setPick] = useState<string>('')
 
   function attach() {
@@ -31,11 +33,11 @@ export function InventoryAttach({
     startTransition(async () => {
       try {
         await assignInventoryToOrder(pick, orderId)
-        toast.success('Item attached')
+        toast.success(t('Item attached'))
         setPick('')
         router.refresh()
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Could not attach')
+        toast.error(e instanceof Error ? e.message : t('Could not attach'))
       }
     })
   }
@@ -45,7 +47,7 @@ export function InventoryAttach({
         await releaseInventory(id)
         router.refresh()
       } catch {
-        toast.error('Could not release')
+        toast.error(t('Could not release'))
       }
     })
   }
@@ -53,14 +55,14 @@ export function InventoryAttach({
   return (
     <div className="space-y-2 text-sm">
       {attached.length === 0 ? (
-        <p className="text-muted-foreground">No inventory attached.</p>
+        <p className="text-muted-foreground">{t('No inventory attached.')}</p>
       ) : (
         <ul className="space-y-1">
           {attached.map((i) => (
             <li key={i.id} className="flex items-center justify-between gap-2">
               <span className="font-mono text-xs">{i.label}</span>
               <Button size="sm" variant="ghost" disabled={pending} onClick={() => release(i.id)}>
-                Release
+                {t('Release')}
               </Button>
             </li>
           ))}
@@ -70,7 +72,7 @@ export function InventoryAttach({
         <div className="flex items-center gap-2 pt-1">
           <Select value={pick} onValueChange={(v) => setPick(v ?? '')}>
             <SelectTrigger className="h-8 w-[200px]">
-              <SelectValue placeholder="Attach available item" />
+              <SelectValue placeholder={t('Attach available item')} />
             </SelectTrigger>
             <SelectContent>
               {available.map((i) => (
@@ -81,7 +83,7 @@ export function InventoryAttach({
             </SelectContent>
           </Select>
           <Button size="sm" disabled={pending || !pick} onClick={attach}>
-            Attach
+            {t('Attach')}
           </Button>
         </div>
       )}

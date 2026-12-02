@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { createLead } from '@/lib/actions/leads'
 import { leadSource } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { useT } from '@/lib/i18n/client'
 import type { Rep } from '@/lib/db/schema'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -28,6 +29,7 @@ import {
 
 export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
   const router = useRouter()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const [discordUsername, setDiscordUsername] = useState('')
@@ -40,7 +42,7 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
 
   function submit() {
     if (!discordUsername.trim()) {
-      toast.error('Discord username is required')
+      toast.error(t('Discord username is required'))
       return
     }
     startTransition(async () => {
@@ -54,7 +56,7 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
           email: email || null,
           assignedRepId: assignedRepId === 'me' ? null : assignedRepId,
         })
-        toast.success('Ticket created')
+        toast.success(t('Ticket created'))
         setOpen(false)
         setDiscordUsername('')
         setInterest('')
@@ -63,21 +65,21 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
         setTicketLink('')
         router.refresh()
       } catch {
-        toast.error('Could not create ticket')
+        toast.error(t('Could not create ticket'))
       }
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button>Add ticket</Button>} />
+      <DialogTrigger render={<Button>{t('Add ticket')}</Button>} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New ticket</DialogTitle>
+          <DialogTitle>{t('New ticket')}</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label htmlFor="discord">Discord username *</Label>
+            <Label htmlFor="discord">{t('Discord username *')}</Label>
             <Input
               id="discord"
               value={discordUsername}
@@ -87,7 +89,7 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Source</Label>
+              <Label>{t('Source')}</Label>
               <Select value={source} onValueChange={(v) => setSource(v ?? 'discord')}>
                 <SelectTrigger>
                   <SelectValue />
@@ -95,14 +97,14 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
                 <SelectContent>
                   {leadSource.enumValues.map((s) => (
                     <SelectItem key={s} value={s}>
-                      {titleCase(s)}
+                      {t(titleCase(s))}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="budget">Budget ($)</Label>
+              <Label htmlFor="budget">{t('Budget ($)')}</Label>
               <Input
                 id="budget"
                 type="number"
@@ -113,7 +115,7 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="interest">Interest</Label>
+            <Label htmlFor="interest">{t('Interest')}</Label>
             <Input
               id="interest"
               value={interest}
@@ -122,7 +124,7 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="email">Email (for Stripe match)</Label>
+            <Label htmlFor="email">{t('Email (for Stripe match)')}</Label>
             <Input
               id="email"
               type="email"
@@ -132,7 +134,7 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ticket">Ticket link</Label>
+            <Label htmlFor="ticket">{t('Ticket link')}</Label>
             <Input
               id="ticket"
               value={ticketLink}
@@ -141,13 +143,13 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Assign to</Label>
+            <Label>{t('Assign to')}</Label>
             <Select value={assignedRepId} onValueChange={(v) => setAssignedRepId(v ?? 'me')}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="me">Me</SelectItem>
+                <SelectItem value="me">{t('Me')}</SelectItem>
                 {reps.map((r) => (
                   <SelectItem key={r.id} value={r.id}>
                     {r.displayName ?? r.email ?? r.id}
@@ -159,10 +161,10 @@ export function LeadQuickAdd({ reps }: { reps: Rep[] }) {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button onClick={submit} disabled={pending}>
-            {pending ? 'Creating…' : 'Create ticket'}
+            {pending ? t('Creating…') : t('Create ticket')}
           </Button>
         </DialogFooter>
       </DialogContent>

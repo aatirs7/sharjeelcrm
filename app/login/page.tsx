@@ -1,6 +1,7 @@
 import { PinForm } from '@/components/pin-form'
 import Image from 'next/image'
 import { Card, CardContent } from '@/components/ui/card'
+import { getT } from '@/lib/i18n/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,8 @@ export default async function LoginPage({
 }) {
   const { next, error } = await searchParams
   const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/'
-  const errMsg = error ? ERRORS[error] ?? 'Sign-in failed.' : null
+  const t = await getT()
+  const errMsg = error ? t(ERRORS[error] ?? 'Sign-in failed.') : null
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-6 pt-10 md:pt-20">
@@ -35,7 +37,7 @@ export default async function LoginPage({
         />
         <h1 className="font-heading text-2xl font-semibold tracking-tight">ShahACCS CRM</h1>
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          Enter your PIN or coach code
+          {t('Enter your PIN or coach code')}
         </p>
       </div>
 
@@ -49,14 +51,14 @@ export default async function LoginPage({
           <PinForm next={target} />
           <div className="flex items-center gap-3 text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
-            or
+            {t('or')}
             <span className="h-px flex-1 bg-border" />
           </div>
           <a
             href="/api/auth/discord"
             className="flex h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5865F2] font-medium text-white transition-opacity hover:opacity-90"
           >
-            Login with Discord
+            {t('Login with Discord')}
           </a>
         </CardContent>
       </Card>

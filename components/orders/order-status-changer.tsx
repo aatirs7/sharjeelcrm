@@ -3,6 +3,7 @@
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { useT } from '@/lib/i18n/client'
 import { setOrderStatus } from '@/lib/actions/orders'
 import { titleCase } from '@/lib/labels'
 import {
@@ -19,16 +20,17 @@ const SELECTABLE = ['paid', 'awaiting_delivery', 'closed', 'refunded', 'chargeba
 export function OrderStatusChanger({ orderId, status }: { orderId: string; status: string }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const t = useT()
 
   function onChange(next: string | null) {
     if (!next) return
     startTransition(async () => {
       try {
         await setOrderStatus(orderId, next as (typeof SELECTABLE)[number])
-        toast.success(`Moved to ${titleCase(next)}`)
+        toast.success(t('Moved to {status}', { status: t(titleCase(next)) }))
         router.refresh()
       } catch {
-        toast.error('Could not update status')
+        toast.error(t('Could not update status'))
       }
     })
   }
@@ -38,12 +40,12 @@ export function OrderStatusChanger({ orderId, status }: { orderId: string; statu
   return (
     <Select value={value} onValueChange={onChange} disabled={pending}>
       <SelectTrigger className="w-full">
-        <SelectValue placeholder={status === 'delivered' ? 'Delivered' : undefined} />
+        <SelectValue placeholder={status === 'delivered' ? t('Delivered') : undefined} />
       </SelectTrigger>
       <SelectContent>
         {SELECTABLE.map((s) => (
           <SelectItem key={s} value={s}>
-            {titleCase(s)}
+            {t(titleCase(s))}
           </SelectItem>
         ))}
       </SelectContent>

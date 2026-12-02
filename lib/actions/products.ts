@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '../db'
 import { products, inventoryItems, inventoryStatus } from '../db/schema'
 import { requireAdmin } from '../auth'
+import { getT } from '../i18n/server'
 
 const cents = (v: number | string | null | undefined) =>
   Math.max(0, Math.round((Number(v) || 0) * 100))
@@ -76,8 +77,9 @@ export async function setInventoryStatus(id: string, status: InvStatus): Promise
 export async function assignInventoryToOrder(itemId: string, orderId: string): Promise<void> {
   await requireAdmin()
   const item = await db.query.inventoryItems.findFirst({ where: eq(inventoryItems.id, itemId) })
-  if (!item) throw new Error('Item not found')
-  if (item.status !== 'available' || item.orderId) throw new Error('Item is not available')
+  const t = await getT()
+  if (!item) throw new Error(t('Item not found'))
+  if (item.status !== 'available' || item.orderId) throw new Error(t('Item is not available'))
   await db.update(inventoryItems).set({ status: 'sold', orderId }).where(eq(inventoryItems.id, itemId))
   revalidatePath(`/orders/${orderId}`)
   revalidatePath('/inventory')

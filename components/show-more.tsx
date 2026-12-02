@@ -1,4 +1,7 @@
+'use client'
+
 import Link from 'next/link'
+import { useT } from '@/lib/i18n/client'
 import { LIST_MAX, LIST_STEP } from '@/lib/list-limit'
 
 /**
@@ -17,6 +20,7 @@ export function ShowMore({
   limit: number
   total: number
 }) {
+  const t = useT()
   if (total <= limit || limit >= LIST_MAX) return null
   const next = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -33,7 +37,7 @@ export function ShowMore({
         scroll={false}
         className="rounded-xl border bg-card px-4 py-2 font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
       >
-        Show {step} more
+        {t('Show {count} more', { count: step })}
       </Link>
     </div>
   )

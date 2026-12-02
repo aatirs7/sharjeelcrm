@@ -12,12 +12,14 @@ import {
 } from '@/components/ui/table'
 import { PageHeader } from '@/components/page-header'
 import { ContentFormDialog } from '@/components/content/content-form-dialog'
+import { getT } from '@/lib/i18n/server'
 
 export const dynamic = 'force-dynamic'
 
 const nf = new Intl.NumberFormat('en-US')
 
 export default async function ContentPage() {
+  const t = await getT()
   const [rows, coachRows] = await Promise.all([
     db
       .select({
@@ -42,9 +44,9 @@ export default async function ContentPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        marker="content"
-        title="Content"
-        meta={`${rows.length} posts`}
+        marker={t('content')}
+        title={t('Content')}
+        meta={t('{count} posts', { count: rows.length })}
         action={<ContentFormDialog coaches={coachRows} />}
       />
 
@@ -52,22 +54,22 @@ export default async function ContentPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Coach</TableHead>
-              <TableHead>Video</TableHead>
-              <TableHead className="text-right">Views</TableHead>
-              <TableHead className="text-right">Comments</TableHead>
-              <TableHead className="text-right">DMs</TableHead>
-              <TableHead className="text-right">Leads</TableHead>
-              <TableHead className="text-right">Tickets</TableHead>
-              <TableHead className="text-right">Buyers</TableHead>
-              <TableHead className="text-right">Revenue</TableHead>
+              <TableHead>{t('Coach')}</TableHead>
+              <TableHead>{t('Video')}</TableHead>
+              <TableHead className="text-right">{t('Views')}</TableHead>
+              <TableHead className="text-right">{t('Comments')}</TableHead>
+              <TableHead className="text-right">{t('DMs')}</TableHead>
+              <TableHead className="text-right">{t('Leads')}</TableHead>
+              <TableHead className="text-right">{t('Tickets')}</TableHead>
+              <TableHead className="text-right">{t('Buyers')}</TableHead>
+              <TableHead className="text-right">{t('Revenue')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                  No content logged yet.
+                  {t('No content logged yet.')}
                 </TableCell>
               </TableRow>
             )}
@@ -77,7 +79,7 @@ export default async function ContentPage() {
                 <TableCell className="max-w-[160px] truncate">
                   {r.videoLink ? (
                     <a href={r.videoLink} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                      link
+                      {t('link')}
                     </a>
                   ) : (
                     '—'

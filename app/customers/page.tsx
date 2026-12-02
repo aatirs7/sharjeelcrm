@@ -16,6 +16,7 @@ import { CustomersFilters } from '@/components/customers/customers-filters'
 import { PageHeader } from '@/components/page-header'
 import { ShowMore } from '@/components/show-more'
 import { fmtDate } from '@/lib/dates'
+import { getLang, getT } from '@/lib/i18n/server'
 import { parseLimit, showingMeta } from '@/lib/list-limit'
 
 export default async function CustomersPage({
@@ -26,6 +27,8 @@ export default async function CustomersPage({
   const params = await searchParams
   const { risk } = params
   const limit = parseLimit(params.limit)
+  const t = await getT()
+  const lang = await getLang()
 
   const where =
     risk && riskEnum.enumValues.includes(risk as never)
@@ -43,7 +46,7 @@ export default async function CustomersPage({
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="customers" title="Customers" meta={showingMeta(rows.length, total)} />
+      <PageHeader marker={t('customers')} title={t('Customers')} meta={showingMeta(rows.length, total, t)} />
 
       <CustomersFilters risk={risk ?? 'all'} />
 
@@ -52,18 +55,18 @@ export default async function CustomersPage({
           <TableHeader>
             <TableRow>
               <TableHead>Discord</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead className="text-right">Orders</TableHead>
-              <TableHead className="text-right">Total spent</TableHead>
-              <TableHead>Last purchase</TableHead>
-              <TableHead>Risk</TableHead>
+              <TableHead>{t('Name')}</TableHead>
+              <TableHead className="text-right">{t('Orders')}</TableHead>
+              <TableHead className="text-right">{t('Total spent')}</TableHead>
+              <TableHead>{t('Last purchase')}</TableHead>
+              <TableHead>{t('Risk')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                  No customers.
+                  {t('No customers.')}
                 </TableCell>
               </TableRow>
             )}
@@ -75,12 +78,12 @@ export default async function CustomersPage({
                   </Link>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {c.displayName ?? <span className="text-muted-foreground/60">None</span>}
+                  {c.displayName ?? <span className="text-muted-foreground/60">{t('None')}</span>}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{c.totalOrders}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCents(c.totalSpentCents)}</TableCell>
                 <TableCell className="text-muted-foreground">
-                  {c.lastPurchaseAt ? fmtDate(c.lastPurchaseAt) : <span className="text-muted-foreground/60">None</span>}
+                  {c.lastPurchaseAt ? fmtDate(c.lastPurchaseAt, lang) : <span className="text-muted-foreground/60">{t('None')}</span>}
                 </TableCell>
                 <TableCell>
                   <RiskStatusBadge status={c.riskStatus} />

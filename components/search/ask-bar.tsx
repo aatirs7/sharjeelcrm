@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search, Sparkles, CornerDownLeft } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n/client'
 
 export const ASK_EXAMPLES = [
   'Who is waiting for a replacement?',
@@ -17,12 +18,13 @@ export const ASK_EXAMPLES = [
 export function AskBar({ initial = '', aiOn, size = 'lg', autoFocus }: { initial?: string; aiOn: boolean; size?: 'lg' | 'md'; autoFocus?: boolean }) {
   const router = useRouter()
   const [q, setQ] = useState(initial)
+  const t = useT()
   const ref = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      if (e.key === '/' && t && !['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) && !t.isContentEditable) {
+      const el = e.target as HTMLElement | null
+      if (e.key === '/' && el && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !el.isContentEditable) {
         e.preventDefault()
         ref.current?.focus()
       }
@@ -54,7 +56,7 @@ export function AskBar({ initial = '', aiOn, size = 'lg', autoFocus }: { initial
         onChange={(e) => setQ(e.target.value)}
         autoFocus={autoFocus}
         maxLength={500}
-        placeholder={aiOn ? 'Ask anything, or find a deal, customer or code…' : 'Find a deal, customer, code, email or product…'}
+        placeholder={aiOn ? t('Ask anything, or find a deal, customer or code…') : t('Find a deal, customer, code, email or product…')}
         className={cn('min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground/70', size === 'lg' ? 'text-lg' : 'text-base')}
       />
       <button
@@ -62,7 +64,7 @@ export function AskBar({ initial = '', aiOn, size = 'lg', autoFocus }: { initial
         disabled={!q.trim()}
         className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground transition disabled:opacity-40"
       >
-        {aiOn ? 'Ask' : 'Search'}
+        {aiOn ? t('Ask') : t('Search')}
         <CornerDownLeft className="size-3.5" />
       </button>
       <kbd className="pointer-events-none absolute -top-2.5 right-4 hidden rounded border bg-background px-1.5 font-mono text-[10px] text-muted-foreground group-focus-within:hidden md:block">
@@ -74,6 +76,7 @@ export function AskBar({ initial = '', aiOn, size = 'lg', autoFocus }: { initial
 
 export function ExampleChips({ aiOn }: { aiOn: boolean }) {
   const router = useRouter()
+  const t = useT()
   if (!aiOn) return null
   return (
     <div className="flex flex-wrap justify-center gap-2">
@@ -81,10 +84,10 @@ export function ExampleChips({ aiOn }: { aiOn: boolean }) {
         <button
           key={e}
           type="button"
-          onClick={() => router.push(`/search?q=${encodeURIComponent(e)}`)}
+          onClick={() => router.push(`/search?q=${encodeURIComponent(t(e))}`)}
           className="rounded-full border bg-card/50 px-3 py-1.5 text-xs text-muted-foreground transition hover:border-foreground/20 hover:text-foreground"
         >
-          {e}
+          {t(e)}
         </button>
       ))}
     </div>

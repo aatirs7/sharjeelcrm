@@ -4,6 +4,8 @@ import { db } from '@/lib/db'
 import { auditLogs, leads } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
 import { fmtDateTime } from '@/lib/dates'
+import { getLang } from '@/lib/i18n/server'
+import { makeT } from '@/lib/i18n/core'
 import {
   Table,
   TableBody,
@@ -61,6 +63,8 @@ function dealNumberOf(ref: string | null): number | null {
 }
 
 export default async function AuditPage() {
+  const lang = await getLang()
+  const t = makeT(lang)
   const rows = await db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(300)
 
   // One lookup for every DEAL-xxxx ref on screen, so each can link to its ticket.
@@ -75,24 +79,24 @@ export default async function AuditPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="audit" title="Audit log" meta={`${rows.length} recent events`} />
+      <PageHeader marker={t('audit')} title={t('Audit log')} meta={t('{count} recent events', { count: rows.length })} />
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Actor</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Ref</TableHead>
-              <TableHead>Summary</TableHead>
+              <TableHead>{t('When')}</TableHead>
+              <TableHead>{t('Actor')}</TableHead>
+              <TableHead>{t('Action')}</TableHead>
+              <TableHead>{t('Ref')}</TableHead>
+              <TableHead>{t('Summary')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                  No audit events yet.
+                  {t('No audit events yet.')}
                 </TableCell>
               </TableRow>
             )}
@@ -102,11 +106,11 @@ export default async function AuditPage() {
               return (
                 <TableRow key={r.id}>
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                    {fmtDateTime(r.createdAt)}
+                    {fmtDateTime(r.createdAt, lang)}
                   </TableCell>
-                  <TableCell className="text-xs">{titleCase(r.actorRole ?? 'system')}</TableCell>
+                  <TableCell className="text-xs">{t(titleCase(r.actorRole ?? 'system'))}</TableCell>
                   <TableCell className="whitespace-nowrap text-xs" title={r.action}>
-                    {actionLabel(r.action)}
+                    {t(actionLabel(r.action))}
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                     {leadId ? (
@@ -114,7 +118,7 @@ export default async function AuditPage() {
                         {r.entityRef}
                       </Link>
                     ) : (
-                      r.entityRef ?? <span className="font-sans text-muted-foreground/60">None</span>
+                      r.entityRef ?? <span className="font-sans text-muted-foreground/60">{t('None')}</span>
                     )}
                   </TableCell>
                   <TableCell className="text-sm">{r.summary}</TableCell>

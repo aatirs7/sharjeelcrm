@@ -183,6 +183,13 @@
       "when": 1796172730150,
       "tag": "0025_ai_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796173734919,
+      "tag": "0026_partner_hub",
+      "breakpoints": true
     }
   ]
 }

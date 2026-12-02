@@ -1,6 +1,7 @@
 import { getRoleOverrides } from '@/lib/settings'
 import { ALL_CAPABILITIES, can, effectiveCan, OVERRIDABLE_ROLES } from '@/lib/permissions'
 import { titleCase } from '@/lib/labels'
+import { getT } from '@/lib/i18n/server'
 import {
   Table,
   TableBody,
@@ -16,24 +17,25 @@ export const dynamic = 'force-dynamic'
 
 export default async function PermissionsPage() {
   const overrides = await getRoleOverrides()
+  const t = await getT()
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="permissions" title="Permissions" meta="what each role can access" />
+      <PageHeader marker={t('permissions')} title={t('Permissions')} meta={t('what each role can access')} />
       <p className="mx-auto max-w-2xl text-center text-sm text-muted-foreground">
-        The owner always has everything. Tick or untick what Admins and Managers can do. &quot;Not
-        available&quot; means that role never had it. Workers handle deals only, and coaches only see
-        their own page.
+        {t(
+          'The owner always has everything. Tick or untick what Admins and Managers can do. "Not available" means that role never had it. Workers handle deals only, and coaches only see their own page.'
+        )}
       </p>
 
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Capability</TableHead>
+              <TableHead>{t('Capability')}</TableHead>
               {OVERRIDABLE_ROLES.map((r) => (
                 <TableHead key={r} className="text-center capitalize">
-                  {r}
+                  {t(titleCase(r))}
                 </TableHead>
               ))}
             </TableRow>
@@ -41,7 +43,7 @@ export default async function PermissionsPage() {
           <TableBody>
             {ALL_CAPABILITIES.map((cap) => (
               <TableRow key={cap}>
-                <TableCell className="font-medium capitalize">{titleCase(cap)}</TableCell>
+                <TableCell className="font-medium capitalize">{t(titleCase(cap))}</TableCell>
                 {OVERRIDABLE_ROLES.map((r) => {
                   const base = can(r, cap) // capability exists in the role's baseline
                   const on = effectiveCan(r, cap, overrides)

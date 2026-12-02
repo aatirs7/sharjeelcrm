@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { coaches } from '@/lib/db/schema'
 import { formatCents } from '@/lib/money'
 import { titleCase } from '@/lib/labels'
+import { getT } from '@/lib/i18n/server'
 import { Button } from '@/components/ui/button'
 import {
   Table,
@@ -27,14 +28,15 @@ const STATUS_CLASSES: Record<string, string> = {
 
 export default async function CoachesPage() {
   const rows = await db.select().from(coaches).orderBy(desc(coaches.revenueCents))
+  const t = await getT()
 
   return (
     <div className="space-y-5">
       <PageHeader
-        marker="coaches"
-        title="Coaches"
-        meta={`${rows.length} total`}
-        action={<CoachFormDialog mode="create" trigger={<Button>Add coach</Button>} />}
+        marker={t('coaches')}
+        title={t('Coaches')}
+        meta={t('{count} total', { count: rows.length })}
+        action={<CoachFormDialog mode="create" trigger={<Button>{t('Add coach')}</Button>} />}
       />
 
       <CoachInviteLink />
@@ -43,22 +45,22 @@ export default async function CoachesPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Coach</TableHead>
-              <TableHead>Promo</TableHead>
-              <TableHead>Tier</TableHead>
-              <TableHead className="text-right">Rate</TableHead>
-              <TableHead className="text-right">Sales</TableHead>
-              <TableHead className="text-right">Revenue</TableHead>
-              <TableHead className="text-right">Owed</TableHead>
-              <TableHead className="text-right">Paid</TableHead>
-              <TableHead className="text-right">Manage</TableHead>
+              <TableHead>{t('Coach')}</TableHead>
+              <TableHead>{t('Promo')}</TableHead>
+              <TableHead>{t('Tier')}</TableHead>
+              <TableHead className="text-right">{t('Rate')}</TableHead>
+              <TableHead className="text-right">{t('Sales')}</TableHead>
+              <TableHead className="text-right">{t('Revenue')}</TableHead>
+              <TableHead className="text-right">{t('Owed')}</TableHead>
+              <TableHead className="text-right">{t('Paid')}</TableHead>
+              <TableHead className="text-right">{t('Manage')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                  No coaches yet.
+                  {t('No coaches yet.')}
                 </TableCell>
               </TableRow>
             )}
@@ -68,18 +70,19 @@ export default async function CoachesPage() {
                   {c.name}
                   <div className="text-xs text-muted-foreground">
                     {c.coachCode ? `${c.coachCode} · ` : ''}
-                    <span className={STATUS_CLASSES[c.status] ?? ''}>{titleCase(c.status)}</span>
-                    {c.loginCodeHash ? ' · Can log in' : ' · No login yet'}
+                    <span className={STATUS_CLASSES[c.status] ?? ''}>{t(titleCase(c.status))}</span>
+                    {' · '}
+                    {c.loginCodeHash ? t('Can log in') : t('No login yet')}
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-xs">
                   {c.promoCode ? (
                     <span className="rounded bg-muted px-1.5 py-0.5">{c.promoCode}</span>
                   ) : (
-                    <span className="font-sans text-muted-foreground/60">None</span>
+                    <span className="font-sans text-muted-foreground/60">{t('None')}</span>
                   )}
                 </TableCell>
-                <TableCell>{titleCase(c.tier)}</TableCell>
+                <TableCell>{t(titleCase(c.tier))}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {(Number(c.commissionRate) * 100).toFixed(0)}%
                 </TableCell>
@@ -106,7 +109,7 @@ export default async function CoachesPage() {
                       }}
                       trigger={
                         <Button size="sm" variant="ghost">
-                          Edit
+                          {t('Edit')}
                         </Button>
                       }
                     />

@@ -8,6 +8,7 @@ import { requireCapability, requireRep } from '../auth'
 import { computeOrderMoney, commissionForSale } from '../money'
 import { syncOrderCommission } from '../commissions'
 import { logAudit } from '../audit'
+import { getT } from '../i18n/server'
 import { markOrderDelivered } from '../deal'
 import {
   autoCompleteProofTask,
@@ -41,7 +42,7 @@ export async function updateOrderPayment(id: string, input: UpdatePaymentInput):
   // Refunds and chargebacks move money and cancel commissions: money access only.
   await requireCapability('financials')
   const order = await db.query.orders.findFirst({ where: eq(orders.id, id) })
-  if (!order) throw new Error('Order not found')
+  if (!order) throw new Error((await getT())('Order not found'))
 
   const patch: Partial<typeof orders.$inferInsert> = {}
   if (input.paymentMethod !== undefined) patch.paymentMethod = input.paymentMethod
@@ -88,7 +89,7 @@ export async function assignOrderCoach(id: string, coachId: string | null): Prom
   // Decides who earns a commission: money access only.
   await requireCapability('financials')
   const order = await db.query.orders.findFirst({ where: eq(orders.id, id) })
-  if (!order) throw new Error('Order not found')
+  if (!order) throw new Error((await getT())('Order not found'))
   const previousCoachId = order.sourceCoachId
 
   const coach = coachId
@@ -146,7 +147,7 @@ export async function markDelivered(id: string): Promise<void> {
   // Shared with Discord's Mark Completed and Operations: also closes the deal
   // and ticks off the delivery task, so the order stops showing as owed.
   const res = await markOrderDelivered(id, { followups: true, actor: rep.displayName ?? rep.id })
-  if (!res.ok) throw new Error(res.error)
+  if (!res.ok) throw new Error((await getT())(res.error))
   revalidateOrder(id)
   revalidatePath('/')
 }

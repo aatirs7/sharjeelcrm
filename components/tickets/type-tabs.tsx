@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { useT } from '@/lib/i18n/client'
 
 const TABS = [
   { v: 'all', l: 'All' },
@@ -12,6 +13,7 @@ const TABS = [
 
 export function TicketTypeTabs({ type }: { type: string }) {
   const router = useRouter()
+  const t = useT()
   const params = useSearchParams()
 
   function set(v: string) {
@@ -23,19 +25,19 @@ export function TicketTypeTabs({ type }: { type: string }) {
 
   return (
     <div className="inline-flex rounded-lg border bg-card p-0.5 font-mono">
-      {TABS.map((t) => (
+      {TABS.map((tab) => (
         <button
-          key={t.v}
+          key={tab.v}
           type="button"
-          onClick={() => set(t.v)}
+          onClick={() => set(tab.v)}
           className={cn(
             'rounded-md px-3.5 py-1.5 text-[11px] uppercase tracking-[0.12em] transition-colors',
-            type === t.v
+            type === tab.v
               ? 'bg-primary text-primary-foreground'
               : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          {t.l}
+          {t(tab.l)}
         </button>
       ))}
     </div>

@@ -8,6 +8,7 @@ import { setSetting, type CryptoAddress, type CardPaymentLink } from '../setting
 import { setBotAvatar } from '../discord'
 import { logAudit } from '../audit'
 import { titleCase } from '../labels'
+import { getT } from '../i18n/server'
 
 export async function saveLeaderboardRewards(input: {
   first: number | string
@@ -36,13 +37,14 @@ export async function saveRepeatCommission(mode: 'first_only' | 'every_purchase'
  */
 export async function saveCryptoAddresses(input: CryptoAddress[]): Promise<void> {
   await requireAdmin()
+  const t = await getT()
   const clean: CryptoAddress[] = []
   for (const row of input.slice(0, 20)) {
     const coin = String(row.coin ?? '').trim().toUpperCase().slice(0, 12)
     const network = String(row.network ?? '').trim().slice(0, 40)
     const address = String(row.address ?? '').trim().slice(0, 200)
     if (!address) continue
-    if (!coin) throw new Error('Each wallet needs a coin (e.g. BTC)')
+    if (!coin) throw new Error(t('Each wallet needs a coin (e.g. BTC)'))
     clean.push({ coin, network, address })
   }
   await setSetting('cryptoAddresses', clean)
@@ -64,13 +66,14 @@ const AVATAR_MAX_BYTES = 10 * 1024 * 1024
  */
 export async function applyBotAvatar(formData?: FormData): Promise<{ avatarUrl: string | null }> {
   await requireAdmin()
+  const t = await getT()
   const file = formData?.get('avatar')
   let bytes: Uint8Array
   let mime: string
   let source: string
   if (file instanceof File && file.size > 0) {
-    if (!AVATAR_MIMES.has(file.type)) throw new Error('Use a PNG, JPG or GIF image')
-    if (file.size > AVATAR_MAX_BYTES) throw new Error('Image must be under 10 MB')
+    if (!AVATAR_MIMES.has(file.type)) throw new Error(t('Use a PNG, JPG or GIF image'))
+    if (file.size > AVATAR_MAX_BYTES) throw new Error(t('Image must be under 10 MB'))
     bytes = new Uint8Array(await file.arrayBuffer())
     mime = file.type
     source = file.name
@@ -97,17 +100,18 @@ export async function saveCardPaymentLinks(
   input: { amount: number | string; url: string; label?: string }[],
 ): Promise<void> {
   await requireAdmin()
+  const t = await getT()
   const clean: CardPaymentLink[] = []
   const seen = new Set<number>()
   for (const row of input.slice(0, 30)) {
     const url = String(row.url ?? '').trim()
     if (!url) continue
-    if (!/^https:\/\/\S+$/.test(url)) throw new Error(`Not a valid https link: ${url.slice(0, 60)}`)
+    if (!/^https:\/\/\S+$/.test(url)) throw new Error(t('Not a valid https link: {url}', { url: url.slice(0, 60) }))
     const amountCents = Math.round(Number(row.amount) * 100)
     if (!Number.isFinite(amountCents) || amountCents <= 0) {
-      throw new Error('Each link needs the amount it charges, in dollars (e.g. 599)')
+      throw new Error(t('Each link needs the amount it charges, in dollars (e.g. 599)'))
     }
-    if (seen.has(amountCents)) throw new Error(`Two links for the same amount ($${(amountCents / 100).toFixed(2)})`)
+    if (seen.has(amountCents)) throw new Error(t('Two links for the same amount ({amount})', { amount: `$${(amountCents / 100).toFixed(2)}` }))
     seen.add(amountCents)
     clean.push({ amountCents, url: url.slice(0, 500), label: String(row.label ?? '').trim().slice(0, 60) })
   }

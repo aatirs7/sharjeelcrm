@@ -9,25 +9,27 @@ import { payoutCoach } from './payouts'
 import { postAdminNotify } from '../discord-posts'
 import { formatCents } from '../money'
 import { logAudit } from '../audit'
+import { getT } from '../i18n/server'
 
 /** A coach requests payout of their approved, unpaid commission (spec §28). */
 export async function requestPayout(note?: string | null): Promise<void> {
   const coachId = await getCurrentCoachId()
-  if (!coachId) throw new Error('Coach session required')
+  const t = await getT()
+  if (!coachId) throw new Error(t('Coach session required'))
 
   const approved = await db
     .select()
     .from(commissions)
     .where(and(eq(commissions.coachId, coachId), eq(commissions.status, 'approved'), isNull(commissions.payoutId)))
   const amountCents = approved.reduce((s, c) => s + c.amountCents, 0)
-  if (amountCents <= 0) throw new Error('Nothing available to request')
+  if (amountCents <= 0) throw new Error(t('Nothing available to request'))
 
   // Don't stack requests.
   const existing = await db
     .select()
     .from(payoutRequests)
     .where(and(eq(payoutRequests.coachId, coachId), eq(payoutRequests.status, 'pending')))
-  if (existing.length) throw new Error('You already have a pending request')
+  if (existing.length) throw new Error(t('You already have a pending request'))
 
   await db.insert(payoutRequests).values({ coachId, amountCents, note: note?.trim() || null })
   const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId) })
