@@ -8,6 +8,7 @@ import { cleanReply, DRAFT_MODEL } from './ai'
 import { dealFacts } from './facts'
 import { CATEGORIES, CATEGORY_LABELS } from './labels'
 import { recordUsage } from './usage'
+import { ageText } from './alerts'
 
 /**
  * "Ask the CRM": Claude answers questions using only the fixed, read-only
@@ -134,13 +135,18 @@ const LOOKUPS: Lookup[] = [
     }),
     run: async (input) => {
       const items = await db.select().from(opsItems).where(inArray(opsItems.status, ['open', 'escalated', 'snoozed']))
-      const filtered = items.filter((i) => i.kind !== 'unmarked_delivery' && (!input.category || i.category === input.category))
+      const scans = await db.select({ ch: opsTicketScans.channelId, done: opsTicketScans.probablyDone }).from(opsTicketScans)
+      const doneCh = new Set(scans.filter((x) => x.done).map((x) => x.ch))
+      const quiet = (i: (typeof items)[number]) => i.kind === 'customer_waiting' && ((i.channelId && doneCh.has(i.channelId)) || i.needsReply === false)
+      const filtered = items.filter((i) => i.kind !== 'unmarked_delivery' && !quiet(i) && (!input.category || i.category === input.category))
       const leadIds = [...new Set(filtered.map((i) => i.leadId).filter((x): x is string => !!x))]
       const leadRows = leadIds.length ? await db.select().from(leads).where(inArray(leads.id, leadIds)) : []
       const leadOf = new Map(leadRows.map((l) => [l.id, l]))
       const count = (k: string) => filtered.filter((i) => i.kind === k).length
       return {
         customers_waiting: count('customer_waiting'),
+        probably_done_no_reply_needed: items.filter(quiet).length,
+        delivered_in_chat_not_marked: items.filter((i) => i.kind === 'unmarked_delivery').length,
         delayed_orders: count('delayed_order'),
         payment_problems: count('payment_problem'),
         escalated: filtered.filter((i) => i.status === 'escalated').length,
@@ -157,7 +163,7 @@ const LOOKUPS: Lookup[] = [
               customer: l?.discordUsername ?? null,
               category: i.category ? CATEGORY_LABELS[i.category as keyof typeof CATEGORY_LABELS] ?? i.category : null,
               summary: i.summary,
-              open_for_hours: ageH(i.since),
+              open_for: ageText(Date.now() - i.since.getTime()),
             }
           }),
       }
@@ -276,26 +282,40 @@ const MORE_LOOKUPS: Lookup[] = [
     run: async (input, money) => {
       if (!money) return { error: 'This person does not have access to commission figures.' }
       const q = typeof input.coach === 'string' && input.coach.trim() ? `%${input.coach.trim().slice(0, 40)}%` : null
+      // Start from the coaches, so someone with no commissions shows as $0 rather than "not found".
+      const sum = (st: string) => sql<number>`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = ${st}), 0)::int`
+      const cnt = (st: string) => sql<number>`count(${commissions.id}) filter (where ${commissions.status} = ${st})::int`
       const rows = await db
         .select({
           coach: coaches.name,
           code: coaches.promoCode,
-          status: commissions.status,
-          n: sql<number>`count(*)::int`,
-          cents: sql<number>`coalesce(sum(${commissions.amountCents}), 0)::int`,
+          status: coaches.status,
+          perSale: coaches.commissionCents,
+          holdC: sum('pending'), holdN: cnt('pending'),
+          readyC: sum('approved'), readyN: cnt('approved'),
+          paidC: sum('paid'), paidN: cnt('paid'),
+          cancelledN: cnt('cancelled'), reversedC: sum('reversed'),
         })
-        .from(commissions)
-        .innerJoin(coaches, eq(coaches.id, commissions.coachId))
-        .where(q ? or(ilike(coaches.name, q), ilike(coaches.promoCode, q)) : undefined)
-        .groupBy(coaches.name, coaches.promoCode, commissions.status)
-      const by = new Map<string, Record<string, string | number>>()
-      for (const r of rows) {
-        const k = `${r.coach} (${r.code ?? 'no code'})`
-        const e = by.get(k) ?? { coach: k }
-        e[r.status] = `${formatCents(r.cents)} (${r.n})`
-        by.set(k, e)
+        .from(coaches)
+        .leftJoin(commissions, eq(commissions.coachId, coaches.id))
+        .where(q ? or(ilike(coaches.name, q), ilike(coaches.promoCode, q), ilike(coaches.discordUsername, q)) : undefined)
+        .groupBy(coaches.id, coaches.name, coaches.promoCode, coaches.status, coaches.commissionCents)
+        .orderBy(desc(sql`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = 'approved'), 0)`))
+        .limit(25)
+      if (!rows.length) return { found: 0, note: q ? 'No coach or promo code matches that name.' : 'No coaches.' }
+      return {
+        note: 'in_hold = still in the 7-day hold (not payable yet); ready_to_pay = approved, owed now; paid = already paid out.',
+        coaches: rows.map((r) => ({
+          coach: `${r.coach} (${r.code ?? 'no code'})`,
+          partner_status: r.status,
+          commission_per_sale: formatCents(r.perSale ?? 10000),
+          in_hold: `${formatCents(r.holdC)} (${r.holdN})`,
+          ready_to_pay: `${formatCents(r.readyC)} (${r.readyN})`,
+          paid: `${formatCents(r.paidC)} (${r.paidN})`,
+          ...(r.cancelledN ? { cancelled_sales: r.cancelledN } : {}),
+          ...(r.reversedC ? { reversed_after_payment: formatCents(r.reversedC) } : {}),
+        })),
       }
-      return { note: 'pending = still in the 7-day hold; approved = ready to pay; paid = already paid out.', coaches: [...by.values()].slice(0, 25) }
     },
   },
   {
@@ -396,8 +416,13 @@ Rules:
 - Use the lookups for every number and name. Never guess, estimate or fill in data a lookup did not return. If no lookup can answer (for example supplier data, which the CRM does not record), say plainly that the CRM does not track it.
 - If a lookup returns a note about coverage (for example "only since Operations started"), mention it.
 ${money ? '' : '- This person does not have access to revenue or money figures. Do not provide or work out money amounts.\n'}${lang === 'ru' ? '- This person has the CRM in Russian: always answer in Russian, whatever language the question is in. Keep deal numbers, product names and usernames as they are.\n' : ''}- Reply in the same language the question is written in (the owner often writes Russian or casual English with slang and typos: "accs" means accounts, "tt" means TikTok, "g"/"bro" are just friendly words, "deal 11447" means DEAL-11447). Understand the meaning, don't correct the wording.
-- Answer briefly and plainly: lead with the answer, then a short list if useful. Use deal numbers like DEAL-11447. No headings, no tables, no markdown bold. Never use the em dash character.
+- Keep it SHORT and simple, like a quick chat reply from a colleague. Usually 1 to 3 short sentences. Answer exactly what was asked and stop.
+- Only use a list when the person asks for several things (who / which / list / show all), and then at most 8 lines, one short line each ("DEAL-11447, nick.005, paid 5 days ago"). If there are more, give the count and say "showing the 8 oldest" or similar.
+- Don't add extra facts they didn't ask for (warranty, risk flags, open items) unless they matter to the question. Don't explain how the CRM works unless asked. Never mention internal labels like "unmarked_delivery", "customer_waiting" or lookup names.
+- Use deal numbers like DEAL-11447. Plain text: no headings, no tables, no bold. Never use the em dash character.
 - If the question is unclear, give the most likely answer and say what you assumed.
+- With no time period given: for sales, revenue and tickets use the last 30 days and say so; for totals of refunds, chargebacks, coaches or customers use all time (from 2020-01-01).
+- Write durations in days once they pass 48 hours ("68 days", not "1633 hours").
 - For "how do I" questions about using the CRM, answer from this map of the app:
   Operations: everything needing attention (customers waiting, delayed orders, chargebacks), AI reply drafts with Approve & send, and marking deliveries. Ask: this assistant and search. Deals: every ticket and its status. Orders: paid sales, mark delivered, warranty. Customers: buyer history. Money menu: dashboard, revenue, analytics, payouts (pay coaches). Partners menu: coaches (promo codes, login codes, commission), content, leaderboard. More menu: issues, tasks, products (prices), inventory (stock), workers (staff logins), fraud, audit log, settings (payment links, crypto wallets, Operations settings and policies), permissions.
   In Discord tickets staff use the buttons: Claim, Mark Paid (records the sale), Mark Completed (marks it delivered and starts the warranty).`
@@ -450,7 +475,9 @@ export async function askCrm(
           .filter((b): b is Anthropic.TextBlock => b.type === 'text')
           .map((b) => b.text)
           .join('\n')
-        return { ok: true, answer: cleanReply(text).slice(0, 4000) || 'No answer.', lookups: used, usage }
+        // Plain text only: the chat shows raw text, so drop markdown bold and headings.
+        const plain = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '')
+        return { ok: true, answer: cleanReply(plain).slice(0, 4000) || 'No answer.', lookups: used, usage }
       }
       const results: Anthropic.ToolResultBlockParam[] = []
       for (const call of calls) {

@@ -76,19 +76,19 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/70 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[84rem] items-center gap-5 px-5">
+      <div className="mx-auto grid h-16 max-w-[84rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-5">
         {/* wordmark */}
-        <Link href="/" className="group flex items-center gap-2.5 whitespace-nowrap">
-          <span className="grid size-6 place-items-center rounded-[5px] bg-primary text-primary-foreground shadow-sm">
-            <span className="size-2 rounded-[2px] bg-primary-foreground" />
-          </span>
+        <Link href="/" className="group flex items-center gap-2.5 justify-self-start whitespace-nowrap">
+          {/* The shop's logo, from its Discord server icon. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-foreground/10" />
           <span className="flex items-baseline gap-2">
-            <span className="font-heading text-[15px] font-semibold tracking-tight">ShahACCS CRM</span>
+            <span className="font-heading text-lg font-semibold tracking-tight">ShahACCS CRM</span>
           </span>
         </Link>
 
         {/* desktop nav: one line, everyday pages plus three small menus */}
-        <nav className="ml-2 hidden flex-1 items-center gap-0.5 lg:flex" aria-label="Main">
+        <nav className="hidden items-center justify-center gap-0.5 lg:flex" aria-label="Main">
           {NAV.filter((n) => n.group === "main").map((item) => (
             <NavLink key={item.href} item={item} label={t(item.label)} active={isActive(pathname, item.href)} />
           ))}
@@ -100,20 +100,20 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
               <DropdownMenu key={m.group}>
                 <DropdownMenuTrigger
                   className={cn(
-                    "flex items-center gap-1 rounded-md px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] outline-none transition-colors",
+                    "flex items-center gap-1 rounded-lg px-3 py-2 text-[15px] font-medium capitalize outline-none transition-colors",
                     current ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {t(m.label)}
-                  <ChevronDown className="size-3" />
+                  <ChevronDown className="size-3.5 opacity-70" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-48">
+                <DropdownMenuContent className="w-52">
                   {items.map((item) => (
                     <DropdownMenuItem
                       key={item.href}
                       render={<Link href={item.href} />}
                       className={cn(
-                        "font-mono text-[11px] uppercase tracking-[0.12em]",
+                        "py-2 text-sm font-medium capitalize",
                         isActive(pathname, item.href) && "bg-muted text-foreground"
                       )}
                     >
@@ -127,14 +127,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
         </nav>
 
         {/* right controls */}
-        <div className="ml-auto flex items-center gap-2 whitespace-nowrap lg:ml-0 md:gap-3">
-          <span className="hidden items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground xl:flex">
-            <span className="relative flex size-1.5">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/70" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
-            </span>
-            {t("live")}
-          </span>
+        <div className="col-start-3 flex items-center justify-self-end gap-2 whitespace-nowrap md:gap-3">
           {(role === "admin" || role === "owner") && (
             <button
               type="button"
@@ -208,7 +201,7 @@ function NavLink({ item, label, active }: { item: NavItem; label: string; active
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "rounded-md px-2.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors",
+        "rounded-lg px-3 py-2 text-[15px] font-medium capitalize transition-colors",
         active ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
       )}
     >

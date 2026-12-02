@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { Bell, BellOff } from 'lucide-react'
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4)
@@ -95,10 +96,12 @@ export function PushToggle() {
       type="button"
       onClick={on ? disable : enable}
       disabled={busy}
-      className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+      aria-label={on ? 'Phone alerts on (tap to turn off)' : 'Turn on phone alerts'}
+      title={busy ? 'One sec…' : on ? 'Phone alerts on' : 'Turn on phone alerts'}
+      className="relative grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
     >
-      <span className={`h-2 w-2 rounded-full ${on ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
-      {busy ? 'One sec…' : on ? 'Alerts on' : 'Enable alerts'}
+      {on ? <Bell className="size-4" /> : <BellOff className="size-4" />}
+      <span className={`absolute right-1.5 top-1.5 size-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
     </button>
   )
 }

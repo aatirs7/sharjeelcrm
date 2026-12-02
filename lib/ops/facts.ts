@@ -32,7 +32,8 @@ export async function dealFacts(leadId: string, now = new Date()): Promise<DealF
     : null
 
   const lines: string[] = []
-  lines.push(`Deal: DEAL-${lead.dealNumber} (${lead.ticketType ?? 'unknown'} ticket, status ${lead.status.replace(/_/g, ' ')})`)
+  const kind = lead.ticketType === 'purchase' ? 'a ticket to buy' : lead.ticketType === 'support' ? 'a support ticket' : lead.ticketType === 'question' ? 'a question ticket' : 'a ticket'
+  lines.push(`Deal: DEAL-${lead.dealNumber}, opened as ${kind}, current status: ${lead.status.replace(/_/g, ' ')}`)
   if (order) {
     lines.push(`Bought: ${order.package} for ${formatCents(order.priceCents)}`)
     if (order.paidAt) lines.push(`Paid: ${fmtDate(order.paidAt)} by ${paymentMethodLabel(order.paymentMethod)}`)
@@ -57,7 +58,9 @@ export async function dealFacts(leadId: string, now = new Date()): Promise<DealF
     warrantyEndsAt = order.warrantyEnd ?? new Date(deliveredAt.getTime() + order.warrantyDays * DAY)
     const left = Math.ceil((warrantyEndsAt.getTime() - now.getTime()) / DAY)
     lines.push(
-      `Delivered: ${fmtDate(deliveredAt)}${deliveredSource === 'chat' ? ' (login details were handed over in the ticket)' : ''}`
+      deliveredSource === 'chat'
+        ? `Delivery: login details were sent in the ticket on ${fmtDate(deliveredAt)}, but the order is NOT marked delivered in the CRM yet`
+        : `Delivered: ${fmtDate(deliveredAt)} (marked in the CRM)`
     )
     lines.push(
       left >= 0

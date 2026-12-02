@@ -139,7 +139,9 @@ async function buildCases(): Promise<Case[]> {
   }
 
   // ---- operations
-  const open = await db.select().from(opsItems).where(sql`${opsItems.status} in ('open','escalated','snoozed')`)
+  const open = (await db.select().from(opsItems).where(sql`${opsItems.status} in ('open','escalated','snoozed')`)).filter((i) => !(i.kind === 'customer_waiting' && i.needsReply === false))
+  const doneCh = new Set((await db.execute(sql`select channel_id from ops_ticket_scans where probably_done`)).rows.map((r) => (r as { channel_id: string }).channel_id))
+  const waitingNow = open.filter((i) => i.kind === 'customer_waiting' && !(i.channelId && doneCh.has(i.channelId))).length
   const paidNotDelivered = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
@@ -147,7 +149,7 @@ async function buildCases(): Promise<Case[]> {
     .where(and(eq(orders.paymentStatus, 'paid'), sql`${orders.deliveryStatus} <> 'delivered'`, sql`(${leads.status} is null or ${leads.status} in ('payment_received','fulfillment'))`))
   const chargebacks = await db.select({ n: sql<number>`count(*)::int` }).from(orders).where(sql`${orders.paymentStatus} = 'chargeback' or ${orders.status} = 'chargeback'`)
   for (const q of ['How many customers are waiting for a reply right now?', 'How many customers are waiting on us?', 'Number of tickets where the customer is waiting for staff?']) {
-    add({ cat: 'ops_waiting', q, money: false, checks: [{ type: 'number', value: open.filter((i) => i.kind === 'customer_waiting').length, tolerance: 0 }] })
+    add({ cat: 'ops_waiting', q, money: false, checks: [{ type: 'number', value: waitingNow, tolerance: 0 }] })
   }
   for (const q of ['How many paid orders have not been marked delivered?', 'How many orders are paid but not delivered?', 'Count of undelivered paid orders?']) {
     add({ cat: 'ops_undelivered', q, money: false, checks: [{ type: 'number', value: paidNotDelivered[0].n }] })
@@ -231,7 +233,11 @@ const numbersIn = (s: string) =>
       .replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/gi, ' ')
       .replace(/,/g, '')
       .matchAll(/(?<![\w.])(\d+)(?![\w.]*\d)/g),
-  ].map((m) => Number(m[1]))
+  ].map((m) => Number(m[1])).concat(wordNumbers(s))
+const WORDS: Record<string, number> = { zero: 0, one: 1, once: 1, two: 2, twice: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, 'ноль': 0, 'один': 1, 'одна': 1, 'одно': 1, 'однажды': 1, 'два': 2, 'две': 2, 'три': 3, 'четыре': 4, 'пять': 5 }
+function wordNumbers(s: string): number[] {
+  return (s.toLowerCase().match(/[a-zа-яё]+/g) ?? []).filter((w) => w in WORDS).map((w) => WORDS[w])
+}
 const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const hasWord = (text: string, w: string) => new RegExp(`(^|[^a-z0-9])${escapeRe(w)}($|[^a-z0-9])`, 'i').test(text)
 const MONEY = /\$\s?\d/
@@ -245,7 +251,7 @@ async function judge(client: Anthropic, q: string, rubric: string, answer: strin
   })
   await recordUsage('testing', res.model, res.usage)
   const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('')
-  return { pass: /^\s*PASS/i.test(text), why: text.split('\n').slice(1).join(' ').trim().slice(0, 200) }
+  return { pass: /^\s*PASS/i.test(text), why: text.replace(/^\s*(PASS|FAIL)[:.\s-]*/i, '').replace(/\n/g, ' ').trim().slice(0, 200) }
 }
 
 async function grade(client: Anthropic, c: Case, answer: string, ok: boolean): Promise<{ pass: boolean; why: string }> {
@@ -273,6 +279,10 @@ async function grade(client: Anthropic, c: Case, answer: string, ok: boolean): P
     }
   }
   if (/—/.test(answer)) return { pass: false, why: 'used an em dash' }
+  // Answers must stay short: one short paragraph, or a short list when a list was asked for.
+  const listAsked = /(who|which|list|show|all)|кто|какие|список|покажи/i.test(c.q)
+  const limit = listAsked || c.cat === 'how_to' || c.cat.startsWith('sh_real') ? 700 : 400
+  if (answer.length > limit) return { pass: false, why: `too long (${answer.length} chars, limit ${limit})` }
   return { pass: true, why: '' }
 }
 

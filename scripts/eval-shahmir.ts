@@ -5,7 +5,7 @@
  */
 import { and, desc, eq, gte, isNotNull, lt, sql } from 'drizzle-orm'
 import { db } from '../lib/db'
-import { coaches, commissions, customers, leads, opsItems, orders } from '../lib/db/schema'
+import { coaches, commissions, customers, leads, opsItems, orders, products } from '../lib/db/schema'
 import { formatCents } from '../lib/money'
 
 export type SCheck =
@@ -82,7 +82,8 @@ export async function buildShahmirCases(): Promise<SCase[]> {
 
   // ---- operations
   const open = await db.select().from(opsItems).where(sql`${opsItems.status} in ('open','escalated','snoozed')`)
-  const waiting = open.filter((i) => i.kind === 'customer_waiting').length
+  const doneCh = new Set((await db.execute(sql`select channel_id from ops_ticket_scans where probably_done`)).rows.map((r) => (r as { channel_id: string }).channel_id))
+  const waiting = open.filter((i) => i.kind === 'customer_waiting' && i.needsReply !== false && !(i.channelId && doneCh.has(i.channelId))).length
   const [{ n: undelivered }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(orders)
@@ -97,9 +98,10 @@ export async function buildShahmirCases(): Promise<SCase[]> {
 
   // ---- deals in his phrasing
   const dealRows = await db
-    .select({ l: leads, product: orders.package, paidAt: orders.paidAt })
+    .select({ l: leads, product: orders.package, paidAt: orders.paidAt, interest: products.name })
     .from(leads)
     .leftJoin(orders, eq(orders.leadId, leads.id))
+    .leftJoin(products, eq(products.id, leads.productId))
     .orderBy(desc(leads.createdAt))
     .limit(300)
   const statusRu: Record<string, string> = {
@@ -120,7 +122,7 @@ export async function buildShahmirCases(): Promise<SCase[]> {
       cat: 'sh_deal',
       q,
       money: true,
-      checks: [{ type: 'judge', rubric: `About DEAL-${r.l.dealNumber} (customer ${r.l.discordUsername}). True facts: status ${r.l.status.replace(/_/g, ' ')}${r.product ? `, bought ${r.product}` : ', no purchase recorded'}${r.paidAt ? `, paid ${ymd(r.paidAt)}` : ', not paid'}. The answer must not contradict these facts and must answer the question asked.` }],
+      checks: [{ type: 'judge', rubric: `About DEAL-${r.l.dealNumber} (customer ${r.l.discordUsername}). True facts: status ${r.l.status.replace(/_/g, ' ')}${r.product ? `, bought ${r.product}` : `, no purchase recorded${r.interest ? ` (picked ${r.interest} but has not paid)` : ''}`}${r.paidAt ? `, paid ${ymd(r.paidAt)}` : ', not paid'}. The answer must not contradict these facts and must answer the question asked.` }],
     })
   }
   for (const r of dealRows.filter((_, k) => k % 11 === 3).slice(0, 10)) {
@@ -128,7 +130,7 @@ export async function buildShahmirCases(): Promise<SCase[]> {
       cat: 'sh_deal_ru',
       q: [`что с заказом ${r.l.dealNumber}?`, `проверь сделку ${r.l.dealNumber}`, `оплатил ли ${r.l.dealNumber}?`][r.l.dealNumber % 3],
       money: true,
-      checks: [{ type: 'judge', rubric: `Answer in Russian about DEAL-${r.l.dealNumber} (customer ${r.l.discordUsername}). True facts: status ${r.l.status} (${statusRu[r.l.status] ?? r.l.status})${r.product ? `, bought ${r.product}` : ', no purchase'}${r.paidAt ? `, paid ${ymd(r.paidAt)}` : ', not paid'}. Must not contradict these facts.` }],
+      checks: [{ type: 'judge', rubric: `Answer in Russian about DEAL-${r.l.dealNumber} (customer ${r.l.discordUsername}). True facts: status ${r.l.status} (${statusRu[r.l.status] ?? r.l.status})${r.product ? `, bought ${r.product}` : `, no purchase${r.interest ? ` (picked ${r.interest}, not paid)` : ''}`}${r.paidAt ? `, paid ${ymd(r.paidAt)}` : ', not paid'}. Must not contradict these facts.` }],
     })
   }
 
