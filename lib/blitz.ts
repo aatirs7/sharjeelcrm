@@ -124,6 +124,9 @@ export function verifyBlitzSignature(
 ): { ok: true } | { ok: false; reason: string } {
   if (!secret) return { ok: false, reason: 'BLITZ_WEBHOOK_SECRET is not set' }
   if (!signature || !timestamp) return { ok: false, reason: 'missing signature headers' }
+  // Reject replays: Blitz sends the time in seconds; allow 10 minutes of drift.
+  const ts = Number(timestamp)
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 600) return { ok: false, reason: 'stale timestamp' }
   const expected = createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')
   const got = signature.trim().replace(/^sha256=/i, '').toLowerCase()
   const a = Buffer.from(expected, 'utf8')
