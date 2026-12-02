@@ -10,7 +10,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useT } from '@/lib/i18n/client'
 
 // Bump this key when there is a new tour so it auto-shows again.
-const SEEN_KEY = 'crm_whatsnew_v3'
+const SEEN_KEY = 'crm_whatsnew_v4'
 
 type Step = {
   icon: React.ComponentType<{ className?: string }>
@@ -25,60 +25,58 @@ type Step = {
 const STEPS: Step[] = [
   {
     icon: Sparkles,
-    title: 'Welcome to ShahACCS CRM',
-    body: 'Big update. New name, a cleaner menu, a Russian version, an Operations page that shows who is waiting, and a Partner Hub for your coaches and creators. Here is a quick tour.',
+    title: 'Your CRM got a big update',
+    body: 'A smarter menu, an AI assistant you can ask anything, an Operations page, a Partner Hub and a full Russian version. Here is a quick tour.',
   },
   {
-    icon: Languages,
-    title: 'Russian language',
-    body: 'Use the EN / RU switch at the top right. The whole CRM switches to Russian, and the highlighted button shows which language is on.',
+    icon: MessageCircle,
+    title: 'Ask AI, on every page',
+    body: 'Press Ask AI in the bottom corner and ask in English or Russian. For example: who is waiting for a reply, how many sales this week, how much do we owe coaches. Answers come from your real data.',
+    ai: 'chat',
+  },
+  {
+    icon: Search,
+    title: 'Ask, in the middle of the menu',
+    body: 'Type a question or a name. Every ticket in the answer is clickable: Reply takes you straight to the reply box for that customer.',
+    href: '/search',
+    cta: 'Open Ask',
   },
   {
     icon: LayoutGrid,
-    title: 'A cleaner menu',
-    body: 'The main pages are always visible at the top. Money, Partners and More open small menus with everything else, so nothing scrolls.',
+    title: 'A simpler menu',
+    body: 'Tickets (every Discord ticket), Orders (paid sales), Money (revenue, analytics and payouts in one place) and Partner Hub. Everything else is under More.',
   },
   {
     icon: Radar,
     title: 'Operations',
-    body: 'One page for the day: customers waiting for a reply, paid orders not delivered yet, refunds and chargebacks, and anything that needs a manager. It checks your Discord tickets every 5 minutes.',
+    body: 'One page for the day: customers waiting for a reply, paid orders not delivered yet, refunds and chargebacks, and anything that needs a manager. Your Discord tickets are checked every 5 minutes.',
     href: '/operations',
     cta: 'Open Operations',
   },
   {
     icon: Bot,
     title: 'AI reply drafts',
-    body: 'For each waiting customer the AI writes a reply using your rules from Settings. Nothing is sent until someone presses Approve & Send. You can edit, regenerate or escalate.',
+    body: 'For each waiting customer the AI writes a reply using your rules from Settings. Nothing is sent until someone presses Approve & Send.',
     href: '/operations',
     cta: 'Open Operations',
     ai: 'drafts',
   },
   {
-    icon: Search,
-    title: 'Ask the CRM',
-    body: 'Find any customer, deal or order in one search box. Type a name, Discord username, deal number or promo code.',
-    href: '/search',
-    cta: 'Open Ask',
-  },
-  {
-    icon: MessageCircle,
-    title: 'Ask questions in plain words',
-    body: 'Press the chat button in the bottom corner on any page and ask, for example: how many sales this week, who is waiting for a reply, how much do I owe coaches. Answers come from your real data, in Russian or English.',
-    ai: 'chat',
-  },
-  {
     icon: Handshake,
     title: 'Partner Hub',
-    body: 'Every coach and creator in one place: status, tier, contract dates, video targets, monthly rewards, notes and tasks. The top of the page lists who needs attention today.',
+    body: 'Every coach and creator in one place: status, contracts, video targets, monthly rewards, notes and tasks. Coaches, coach posts and the leaderboard open from here.',
     href: '/partners',
     cta: 'Open Partner Hub',
   },
   {
     icon: Video,
-    title: 'Videos and monthly rewards',
-    body: 'Track the videos each partner posts against their monthly target. Your team approves or rejects each link, duplicates are caught automatically, and partners who hit their target show up for a reward.',
-    href: '/partners',
-    cta: 'Open Partner Hub',
+    title: 'Card payments confirm instantly',
+    body: 'Blitz card payments now show up the moment they are paid, and crypto payments are matched automatically even if the buyer used an older amount.',
+  },
+  {
+    icon: Languages,
+    title: 'Russian language',
+    body: 'Use the EN / RU switch at the top right. The whole CRM, and the AI, switch to Russian.',
   },
 ]
 
