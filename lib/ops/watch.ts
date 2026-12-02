@@ -7,6 +7,7 @@ import { conversationState, sideOf, type ConvContext, type ConvMessage, type Con
 import { aiConfigured, draftReply, transcriptFor, triageTicket } from './ai'
 import { dealFacts } from './facts'
 import { postOpsAlerts } from './alerts'
+import { opsAiSwitchedOn } from './assistant-access'
 
 /**
  * The Operations watcher, every 5 minutes (/api/cron/ops):
@@ -371,7 +372,7 @@ async function watch(summary: WatchSummary, dryRun: boolean, guildId: string, st
   }
 
   // ------------------------------------------------------------ 4. AI
-  if (!(await aiConfigured())) return
+  if (!opsAiSwitchedOn() || !(await aiConfigured())) return
   const waiting = [...itemByKey.values()]
     .filter((i) => i.kind === 'customer_waiting' && (i.status === 'open' || i.status === 'escalated') && i.channelId)
     .filter((i) => {

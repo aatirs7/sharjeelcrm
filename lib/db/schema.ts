@@ -843,3 +843,21 @@ export const opsEvents = pgTable('ops_events', {
   detail: jsonb('detail'),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// ---------------------------------------------------------------------------
+// ai_usage — one row per Claude API call, so the cost can be billed to the
+// client. Cost is worked out when recorded, in millionths of a dollar.
+// ---------------------------------------------------------------------------
+
+export const aiUsage = pgTable('ai_usage', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  feature: text('feature').notNull(), // triage | draft | assistant | partner_message | testing
+  model: text('model').notNull(),
+  inputTokens: integer('input_tokens').notNull().default(0),
+  outputTokens: integer('output_tokens').notNull().default(0),
+  cacheWriteTokens: integer('cache_write_tokens').notNull().default(0),
+  cacheReadTokens: integer('cache_read_tokens').notNull().default(0),
+  costMicros: integer('cost_micros').notNull().default(0),
+  ok: boolean('ok').notNull().default(true),
+})

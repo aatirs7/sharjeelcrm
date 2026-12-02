@@ -17,7 +17,8 @@ import { cleanReply, TRIAGE_MODEL } from '../ops/ai'
 import { contextFor, labelAndDraft, recentMessages } from '../ops/watch'
 import { saveAnthropicKey } from '../ops/secret'
 import { askCrm, LOOKUP_LABELS } from '../ops/ask'
-import { assistantAvailable } from '../ops/assistant-access'
+import { assistantAvailable, opsAiAvailable } from '../ops/assistant-access'
+import { getLang } from '../i18n/server'
 import { effectiveCan, type Role } from '../permissions'
 
 /**
@@ -169,6 +170,7 @@ export async function regenerateDraft(itemId: string): Promise<ActionResult> {
   } catch {
     return { ok: false, error: 'You need to be signed in as staff.' }
   }
+  if (!(await opsAiAvailable())) return { ok: false, error: 'AI drafts are not switched on yet.' }
   const item = await getItem(itemId)
   if (!item || item.kind !== 'customer_waiting') return { ok: false, error: 'Nothing to draft for this item.' }
   if (item.draftedAt && Date.now() - item.draftedAt.getTime() < 15_000) {
@@ -375,7 +377,8 @@ export async function askTheCrm(question: string, history: { q: string; a: strin
   if (q.length < 3) return { ok: false, answer: 'Type a question first.', lookups: [] }
   const overrides = await getSetting('roleOverrides')
   const money = effectiveCan(who.role as Role, 'financials', overrides)
-  const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [])
+  const lang = await getLang()
+  const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [], 'assistant', lang)
   await db.insert(opsEvents).values({ itemId: null, action: 'asked', actor: who.name, detail: { question: q.slice(0, 500), lookups: res.lookups, usage: res.usage ?? null } })
   return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => LOOKUP_LABELS[l] ?? l) }
 }

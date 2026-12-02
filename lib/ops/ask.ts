@@ -7,6 +7,7 @@ import { getAnthropicKey } from './secret'
 import { cleanReply, DRAFT_MODEL } from './ai'
 import { dealFacts } from './facts'
 import { CATEGORIES, CATEGORY_LABELS } from './labels'
+import { recordUsage } from './usage'
 
 /**
  * "Ask the CRM": Claude answers questions using only the fixed, read-only
@@ -38,13 +39,32 @@ function range(input: Json): { from: Date; to: Date } {
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null)
 const ageH = (d: Date) => Math.round((Date.now() - d.getTime()) / HOUR)
 
+/**
+ * A lookup's definition. Nullable fields ("or null for the default") become
+ * optional plain fields: the API limits how many union-typed fields strict
+ * schemas may have, and every lookup already checks and defaults its inputs.
+ */
 function tool(name: string, description: string, properties: Record<string, unknown>): Anthropic.Tool {
-  return {
-    name,
-    description,
-    strict: true,
-    input_schema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
-  } as Anthropic.Tool
+  const props: Record<string, unknown> = {}
+  const required: string[] = []
+  for (const [k, v] of Object.entries(properties)) {
+    const p = { ...(v as Record<string, unknown>) }
+    let optional = false
+    if (Array.isArray(p.type)) {
+      optional = (p.type as string[]).includes('null')
+      p.type = (p.type as string[]).find((t) => t !== 'null')
+    }
+    if (Array.isArray(p.anyOf)) {
+      const branches = p.anyOf as Record<string, unknown>[]
+      optional = branches.some((b) => b.type === 'null')
+      Object.assign(p, branches.find((b) => b.type !== 'null'))
+      delete p.anyOf
+    }
+    if (Array.isArray(p.enum)) p.enum = (p.enum as unknown[]).filter((e) => e !== null)
+    props[k] = p
+    if (!optional) required.push(k)
+  }
+  return { name, description, input_schema: { type: 'object', properties: props, required } } as Anthropic.Tool
 }
 
 const LOOKUPS: Lookup[] = [
@@ -110,7 +130,7 @@ const LOOKUPS: Lookup[] = [
   },
   {
     tool: tool('open_support_items', 'What is open on the Operations list right now: customers waiting for a reply, delayed orders, payment problems, escalations. Optionally filter by issue category.', {
-      category: { type: ['string', 'null'], enum: [...CATEGORIES, null], description: 'Issue category, or null for all.' },
+      category: { anyOf: [{ type: 'string', enum: [...CATEGORIES] }, { type: 'null' }], description: 'Issue category, or null for all.' },
     }),
     run: async (input) => {
       const items = await db.select().from(opsItems).where(inArray(opsItems.status, ['open', 'escalated', 'snoozed']))
@@ -366,7 +386,7 @@ const MORE_LOOKUPS: Lookup[] = [
 
 const ALL_LOOKUPS = [...LOOKUPS, ...MORE_LOOKUPS]
 
-function system(money: boolean): string {
+function system(money: boolean, lang: 'en' | 'ru' = 'en'): string {
   const today = new Date().toISOString().slice(0, 10)
   return `You answer questions from the ShahAccs team about their business, using only the lookups provided. ShahAccs sells TikTok Shop accounts through Discord tickets; each ticket is a deal (DEAL-number) and a paid deal has an order.
 
@@ -375,7 +395,8 @@ Today is ${today}. Times are UTC.
 Rules:
 - Use the lookups for every number and name. Never guess, estimate or fill in data a lookup did not return. If no lookup can answer (for example supplier data, which the CRM does not record), say plainly that the CRM does not track it.
 - If a lookup returns a note about coverage (for example "only since Operations started"), mention it.
-${money ? '' : '- This person does not have access to revenue or money figures. Do not provide or work out money amounts.\n'}- Answer briefly and plainly: lead with the answer, then a short list if useful. Use deal numbers like DEAL-11447. No headings, no tables, no markdown bold. Never use the em dash character.
+${money ? '' : '- This person does not have access to revenue or money figures. Do not provide or work out money amounts.\n'}${lang === 'ru' ? '- This person has the CRM in Russian: always answer in Russian, whatever language the question is in. Keep deal numbers, product names and usernames as they are.\n' : ''}- Reply in the same language the question is written in (the owner often writes Russian or casual English with slang and typos: "accs" means accounts, "tt" means TikTok, "g"/"bro" are just friendly words, "deal 11447" means DEAL-11447). Understand the meaning, don't correct the wording.
+- Answer briefly and plainly: lead with the answer, then a short list if useful. Use deal numbers like DEAL-11447. No headings, no tables, no markdown bold. Never use the em dash character.
 - If the question is unclear, give the most likely answer and say what you assumed.
 - For "how do I" questions about using the CRM, answer from this map of the app:
   Operations: everything needing attention (customers waiting, delayed orders, chargebacks), AI reply drafts with Approve & send, and marking deliveries. Ask: this assistant and search. Deals: every ticket and its status. Orders: paid sales, mark delivered, warranty. Customers: buyer history. Money menu: dashboard, revenue, analytics, payouts (pay coaches). Partners menu: coaches (promo codes, login codes, commission), content, leaderboard. More menu: issues, tasks, products (prices), inventory (stock), workers (staff logins), fraud, audit log, settings (payment links, crypto wallets, Operations settings and policies), permissions.
@@ -389,7 +410,13 @@ export interface AskResult {
   usage?: { inputTokens: number; outputTokens: number }
 }
 
-export async function askCrm(question: string, money: boolean, history: { q: string; a: string }[] = []): Promise<AskResult> {
+export async function askCrm(
+  question: string,
+  money: boolean,
+  history: { q: string; a: string }[] = [],
+  feature: 'assistant' | 'testing' = 'assistant',
+  lang: 'en' | 'ru' = 'en',
+): Promise<AskResult> {
   const key = await getAnthropicKey()
   if (!key) return { ok: false, answer: 'Add a Claude API key in Settings to use this.', lookups: [] }
   const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 50_000 })
@@ -407,11 +434,12 @@ export async function askCrm(question: string, money: boolean, history: { q: str
       const res = await client.messages.create({
         model: DRAFT_MODEL,
         max_tokens: 4000,
-        system: system(money),
+        system: system(money, lang),
         tools,
         messages,
         output_config: { effort: 'medium' },
       })
+      await recordUsage(feature, res.model ?? DRAFT_MODEL, res.usage, res.stop_reason !== 'refusal')
       usage.inputTokens += res.usage.input_tokens
       usage.outputTokens += res.usage.output_tokens
       if (res.stop_reason === 'refusal') return { ok: false, answer: 'Claude declined to answer that.', lookups: used, usage }

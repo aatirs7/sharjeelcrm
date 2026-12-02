@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Lock, Menu, X, Sparkles } from "lucide-react";
+import { LangToggle } from "@/components/lang-toggle";
+import { useT } from "@/lib/i18n/client";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -57,6 +59,7 @@ function isActive(pathname: string, href: string) {
 export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Capability[] }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const t = useT();
   const personal = role === "worker" || role === "manager"; // owner/admin use /workers instead
   const permit = (cap: Capability) => (allowed ? allowed.includes(cap) : can(role, cap));
   const NAV =
@@ -87,7 +90,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
         {/* desktop nav: one line, everyday pages plus three small menus */}
         <nav className="ml-2 hidden flex-1 items-center gap-0.5 lg:flex" aria-label="Main">
           {NAV.filter((n) => n.group === "main").map((item) => (
-            <NavLink key={item.href} item={item} active={isActive(pathname, item.href)} />
+            <NavLink key={item.href} item={item} label={t(item.label)} active={isActive(pathname, item.href)} />
           ))}
           {MENUS.map((m) => {
             const items = NAV.filter((n) => n.group === m.group);
@@ -101,7 +104,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
                     current ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  {m.label}
+                  {t(m.label)}
                   <ChevronDown className="size-3" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent className="w-48">
@@ -114,7 +117,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
                         isActive(pathname, item.href) && "bg-muted text-foreground"
                       )}
                     >
-                      {item.label}
+                      {t(item.label)}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -130,7 +133,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/70" />
               <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
             </span>
-            live
+            {t("live")}
           </span>
           {(role === "admin" || role === "owner") && (
             <button
@@ -144,6 +147,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
             </button>
           )}
           {(role === "admin" || role === "owner") && <PushToggle />}
+          <LangToggle />
           <ThemeToggle />
           <form action={signOut}>
             <button
@@ -188,7 +192,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
                 )}
               >
                 {active && <span className="mr-2 text-primary">▸</span>}
-                {item.label}
+                {t(item.label)}
               </Link>
             );
           })}
@@ -198,7 +202,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
   );
 }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({ item, label, active }: { item: NavItem; label: string; active: boolean }) {
   return (
     <Link
       href={item.href}
@@ -208,7 +212,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
         active ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
       )}
     >
-      {item.label}
+      {label}
     </Link>
   );
 }

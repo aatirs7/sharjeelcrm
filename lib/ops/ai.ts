@@ -5,6 +5,7 @@ import { getAnthropicKey } from './secret'
 import { redactMessage } from './redact'
 import type { ConvMessage, Side } from './conversation'
 import { CATEGORIES, URGENCIES } from './labels'
+import { recordUsage } from './usage'
 
 /**
  * The two AI steps for a ticket:
@@ -111,6 +112,7 @@ export async function triageTicket(facts: string[], transcript: string): Promise
       messages: [{ role: 'user', content: userContent(facts, transcript) }],
       output_config: { format: betaZodOutputFormat(TriageSchema), effort: 'low' },
     })
+    await recordUsage('triage', res.model ?? TRIAGE_MODEL, res.usage, res.stop_reason !== 'refusal' && !!res.parsed_output)
     if (res.stop_reason === 'refusal' || !res.parsed_output) return { ok: false, error: `no_output:${res.stop_reason}` }
     const data = { ...res.parsed_output, summary: cleanReply(res.parsed_output.summary).slice(0, 200) }
     return { ok: true, data, usage: { model: TRIAGE_MODEL, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens } }
@@ -153,6 +155,7 @@ export async function draftReply(policies: string, facts: string[], transcript: 
       messages: [{ role: 'user', content: userContent(facts, transcript) }],
       output_config: { format: betaZodOutputFormat(DraftSchema), effort: 'medium' },
     })
+    await recordUsage('draft', res.model ?? DRAFT_MODEL, res.usage, res.stop_reason !== 'refusal' && !!res.parsed_output)
     if (res.stop_reason === 'refusal' || !res.parsed_output) return { ok: false, error: `no_output:${res.stop_reason}` }
     const d = res.parsed_output
     const data: Draft = {

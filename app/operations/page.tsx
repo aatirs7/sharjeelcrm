@@ -3,8 +3,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { customers, leads, opsItems, opsTicketScans, orders } from '@/lib/db/schema'
 import { getSetting } from '@/lib/settings'
-import { aiConfigured } from '@/lib/ops/ai'
-import { assistantAvailable } from '@/lib/ops/assistant-access'
+import { assistantAvailable, opsAiAvailable } from '@/lib/ops/assistant-access'
 import { PageHeader } from '@/components/page-header'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { ItemList, type ListItem } from '@/components/operations/item-list'
@@ -44,7 +43,7 @@ export default async function OperationsPage({
   const [ops, aiOn, askOn, healthRow, open] = await Promise.all([
     // (ask bar answers only when the assistant is switched on for this person)
     getSetting('ops'),
-    aiConfigured(),
+    opsAiAvailable(),
     assistantAvailable(),
     db.execute(sql`select value from settings where key = 'opsHealth'`),
     db.select().from(opsItems).where(inArray(opsItems.status, ['open', 'escalated', 'snoozed'])),

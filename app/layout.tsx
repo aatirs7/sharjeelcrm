@@ -9,6 +9,8 @@ import { getSession } from "@/lib/auth";
 import { getRoleOverrides } from "@/lib/settings";
 import { effectiveCaps, isStaffRole } from "@/lib/permissions";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
+import { LangProvider } from "@/lib/i18n/client";
+import { getLang } from "@/lib/i18n/server";
 import { assistantAvailable, assistantVisible } from "@/lib/ops/assistant-access";
 import "./globals.css";
 
@@ -43,6 +45,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const session = await getSession();
+  const lang = await getLang();
   const role = session?.role ?? "owner";
   const allowed =
     role === "admin" || role === "manager"
@@ -50,7 +53,7 @@ export default async function RootLayout({
       : undefined;
   return (
     <html
-      lang="en"
+      lang={lang}
       suppressHydrationWarning
       className={`${display.variable} ${body.variable} ${code.variable} h-full antialiased`}
     >
@@ -61,6 +64,7 @@ export default async function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
+          <LangProvider lang={lang}>
           <PwaRegistrar />
           <AppNav role={role} allowed={allowed} />
           <WhatsNew role={role} />
@@ -69,6 +73,7 @@ export default async function RootLayout({
           </main>
           {session && isStaffRole(session.role) && (await assistantVisible()) && <AssistantWidget aiOn={await assistantAvailable()} />}
           <Toaster />
+          </LangProvider>
         </ThemeProvider>
       </body>
     </html>
