@@ -56,7 +56,7 @@ export async function ItemPanel({ itemId, aiOn }: { itemId: string; aiOn: boolea
   const draftStale = !!item.draftText && !!latestWaitingId && item.aiForMessageId !== latestWaitingId
 
   return (
-    <div className="space-y-4 lg:sticky lg:top-20">
+    <div className="space-y-4">
       <div className="rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>

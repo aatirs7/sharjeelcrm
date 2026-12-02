@@ -631,7 +631,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       data: {
         embeds: [
           {
-            title: 'The Desk — classify this ticket',
+            title: 'ShahACCS CRM: classify this ticket',
             description: `Tagged **${TAG_LABEL[tag]}** by ${who}${result.ok ? '' : ' — no lead found for this ticket'}`,
             color: tag === 'purchase' ? 0x22c55e : 0xf59e0b,
           },

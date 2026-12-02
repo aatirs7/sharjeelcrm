@@ -28,10 +28,10 @@ const code = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "The Desk — TikTok Shop CRM",
+  title: "ShahACCS CRM",
   description: "Internal CRM for TikTok Shop account sales.",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "The Desk", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "ShahACCS CRM", statusBarStyle: "black-translucent" },
   icons: { apple: "/icon-192.png" },
 };
 

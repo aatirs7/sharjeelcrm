@@ -27,7 +27,7 @@ export default async function LoginPage({
         <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
           <span className="size-3 rounded-[3px] bg-primary-foreground" />
         </span>
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">The Desk</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">ShahACCS CRM</h1>
         <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
           enter pin or coach code
         </p>

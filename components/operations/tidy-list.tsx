@@ -54,7 +54,7 @@ export function TidyList({ rows }: { rows: TidyRow[] }) {
         closed, it was a website order, or the login went out another way). Pick the day each one was delivered (it sets the
         warranty), then save. Leave any that really were not delivered.
       </p>
-      <div className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/90 px-3 py-2 backdrop-blur">
+      <div className="sticky top-16 md:top-36 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/90 px-3 py-2 backdrop-blur">
         <span className="text-sm text-muted-foreground">
           {rows.length} deal{rows.length === 1 ? '' : 's'} · {ready.length} with a date picked
         </span>

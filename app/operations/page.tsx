@@ -11,19 +11,18 @@ import { ItemPanel } from '@/components/operations/item-panel'
 import { DeliveredList, type DeliveryRow } from '@/components/operations/delivered-list'
 import { TidyList, type TidyRow } from '@/components/operations/tidy-list'
 import { ResolvedList } from '@/components/operations/resolved-list'
-import { AskCrm } from '@/components/operations/ask-crm'
+import { AskBar } from '@/components/search/ask-bar'
 import { ageText } from '@/lib/ops/alerts'
 import { cn } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
-type Tab = 'attention' | 'delivered' | 'tidy' | 'resolved' | 'ask'
+type Tab = 'attention' | 'delivered' | 'tidy' | 'resolved'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'attention', label: 'needs attention' },
   { key: 'delivered', label: 'delivered, not marked' },
   { key: 'tidy', label: 'old paid deals' },
   { key: 'resolved', label: 'done' },
-  { key: 'ask', label: 'ask the crm' },
 ]
 
 interface Health {
@@ -126,6 +125,10 @@ export default async function OperationsPage({
         </p>
       )}
 
+      <div className="mx-auto max-w-3xl">
+        <AskBar aiOn={aiOn} size="md" />
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard label="Waiting for a reply" value={waiting.length} sub={oldestWait ? `oldest ${ageText(now.getTime() - new Date(oldestWait).getTime())}` : 'nobody waiting'} />
         <MetricCard label="Delayed orders" value={delayed.length} sub={`paid over ${ops.delayHours}h, not delivered`} />
@@ -168,7 +171,6 @@ export default async function OperationsPage({
       {tab === 'delivered' && <DeliveredList rows={await deliveryRows(deliveries, leadOf, orderOf)} />}
       {tab === 'tidy' && <TidyList rows={await tidyRows(ops.baselineAt ? new Date(ops.baselineAt) : null)} />}
       {tab === 'resolved' && <ResolvedList />}
-      {tab === 'ask' && <AskCrm aiOn={aiOn} />}
     </div>
   )
 }
