@@ -344,6 +344,8 @@ export async function saveOpsSettings(input: Partial<OpsSettings>): Promise<Acti
     alertsEnabled: input.alertsEnabled ?? cur.alertsEnabled,
     replyHours: num(input.replyHours, 0.5, 72, cur.replyHours),
     delayHours: num(input.delayHours, 1, 24 * 14, cur.delayHours),
+    remindHours: num(input.remindHours, 1, 24 * 7, cur.remindHours),
+    maxReminders: Math.round(num(input.maxReminders, 0, 20, cur.maxReminders)),
     staffDiscordIds: [...new Set(staff)],
     approveRole: input.approveRole && input.approveRole in RANK ? input.approveRole : cur.approveRole,
     policies: (input.policies ?? cur.policies).slice(0, 20_000),

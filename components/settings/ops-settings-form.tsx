@@ -46,6 +46,8 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
     alertsEnabled: ops.alertsEnabled,
     replyHours: String(ops.replyHours),
     delayHours: String(ops.delayHours),
+    remindHours: String(ops.remindHours),
+    maxReminders: String(ops.maxReminders),
     approveRole: ops.approveRole,
     staff: ops.staffDiscordIds.join('\n'),
     alertChannelId: ops.alertChannelId,
@@ -60,6 +62,8 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
         alertsEnabled: form.alertsEnabled,
         replyHours: Number(form.replyHours),
         delayHours: Number(form.delayHours),
+        remindHours: Number(form.remindHours),
+        maxReminders: Number(form.maxReminders),
         approveRole: form.approveRole,
         staffDiscordIds: form.staff.split(/[\s,]+/).filter(Boolean),
         alertChannelId: form.alertChannelId,
@@ -109,6 +113,20 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
           <div className="flex items-center gap-2">
             <input type="number" min={1} max={336} value={form.delayHours} onChange={(e) => set('delayHours', e.target.value)} className={`${field} w-24`} />
             <span className="text-muted-foreground">{t('hours paid without delivery')}</span>
+          </div>
+        </label>
+        <label className="space-y-1">
+          <div className="font-medium">{t('Remind again every')}</div>
+          <div className="flex items-center gap-2">
+            <input type="number" min={1} max={168} value={form.remindHours} onChange={(e) => set('remindHours', e.target.value)} className={`${field} w-24`} />
+            <span className="text-muted-foreground">{t('hours while nobody deals with it')}</span>
+          </div>
+        </label>
+        <label className="space-y-1">
+          <div className="font-medium">{t('Stop reminding after')}</div>
+          <div className="flex items-center gap-2">
+            <input type="number" min={0} max={20} value={form.maxReminders} onChange={(e) => set('maxReminders', e.target.value)} className={`${field} w-24`} />
+            <span className="text-muted-foreground">{t('reminders')}</span>
           </div>
         </label>
         <label className="space-y-1">

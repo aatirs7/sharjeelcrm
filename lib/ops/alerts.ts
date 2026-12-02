@@ -8,8 +8,6 @@ import { formatCents } from '../money'
 import type { OpsSettings } from '../settings'
 
 const HOUR = 3_600_000
-const REMIND_EVERY = 24 * HOUR
-const MAX_REMINDERS = 5
 const MAX_LINES = 12
 
 type Item = typeof opsItems.$inferSelect
@@ -32,7 +30,7 @@ export function alertDue(i: Item, scan: Scan | undefined, ops: OpsSettings, now:
     return null
   }
   if (!i.alertedAt) return 'new'
-  if (i.alertCount < MAX_REMINDERS && now.getTime() - i.alertedAt.getTime() >= REMIND_EVERY) return 'reminder'
+  if (i.alertCount < (ops.maxReminders ?? 5) && now.getTime() - i.alertedAt.getTime() >= (ops.remindHours ?? 24) * HOUR) return 'reminder'
   return null
 }
 

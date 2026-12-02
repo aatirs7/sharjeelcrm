@@ -40,6 +40,9 @@ export interface OpsSettings {
   replyHours: number
   // A paid order not delivered after this many hours is "delayed".
   delayHours: number
+  // An alert repeats this often while nobody deals with it, at most maxReminders times.
+  remindHours: number
+  maxReminders: number
   // Discord ids of staff. Empty: anyone in a ticket who isn't the buyer.
   staffDiscordIds: string[]
   // Lowest role allowed to send AI replies: 'owner' | 'admin' | 'manager' | 'worker'.
@@ -75,6 +78,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     alertsEnabled: false,
     replyHours: 2,
     delayHours: 48,
+    remindHours: 24,
+    maxReminders: 5,
     staffDiscordIds: [],
     approveRole: 'manager',
     policies: '',

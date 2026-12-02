@@ -1209,4 +1209,8 @@ export const RU: Record<string, string> = {
   "Export CSV": "Скачать CSV",
   "Chargeback on this order": "Чарджбэк по этому заказу",
   "This order was refunded": "По этому заказу сделан возврат",
+  "Remind again every": "Напоминать снова каждые",
+  "hours while nobody deals with it": "часов, пока никто не занялся",
+  "Stop reminding after": "Перестать напоминать после",
+  "reminders": "напоминаний",
 }
