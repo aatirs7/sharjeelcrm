@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { askTheCrm } from '@/lib/actions/ops'
 import { useT } from '@/lib/i18n/client'
+import { cn } from '@/lib/utils'
 
 type State = { status: 'loading' } | { status: 'done'; ok: boolean; answer: string; lookups: string[] }
 
@@ -22,33 +23,44 @@ export function AiAnswer({ question }: { question: string }) {
     }
   }, [question, t])
 
+  const loading = state.status === 'loading'
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-primary/25 bg-card p-5">
-      <div className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full bg-primary/10 blur-3xl" aria-hidden />
-      <div className="mb-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-primary">
-        <Sparkles className="size-3.5" />
-        {t('answer from your crm')}
+    <div className={cn('relative mx-auto w-full overflow-hidden rounded-2xl border bg-card px-6 py-7 text-center shadow-sm transition-colors', loading ? 'border-primary/40' : 'border-primary/25')}>
+      <div className={cn('pointer-events-none absolute left-1/2 top-0 size-64 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/15 blur-3xl', loading && 'animate-pulse')} aria-hidden />
+      <div className="relative mb-4 flex flex-col items-center gap-2">
+        <span className="relative grid size-10 place-items-center rounded-full bg-primary/10 text-primary">
+          {loading && <span className="absolute inset-0 animate-ping rounded-full bg-primary/25" aria-hidden />}
+          <Sparkles className={cn('relative size-5', loading && 'animate-pulse')} />
+        </span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">{t('answer from your crm')}</span>
       </div>
       {state.status === 'loading' ? (
-        <div className="space-y-2" aria-busy>
-          <div className="h-3.5 w-3/4 animate-pulse rounded bg-muted" />
-          <div className="h-3.5 w-1/2 animate-pulse rounded bg-muted" />
-          <div className="h-3.5 w-2/3 animate-pulse rounded bg-muted" />
-          <p className="pt-1 text-xs text-muted-foreground">{t('Looking through deals, orders and tickets…')}</p>
+        <div className="relative flex flex-col items-center gap-2.5" aria-busy>
+          <div className="h-3.5 w-3/4 animate-pulse rounded-full bg-primary/10" />
+          <div className="h-3.5 w-1/2 animate-pulse rounded-full bg-primary/10 [animation-delay:150ms]" />
+          <div className="h-3.5 w-2/3 animate-pulse rounded-full bg-primary/10 [animation-delay:300ms]" />
+          <p className="flex items-center gap-1.5 pt-2 text-sm text-muted-foreground">
+            {t('Looking through deals, orders and tickets…').replace(/…$/, '')}
+            <span className="flex gap-0.5" aria-hidden>
+              <span className="size-1 animate-bounce rounded-full bg-primary" />
+              <span className="size-1 animate-bounce rounded-full bg-primary [animation-delay:150ms]" />
+              <span className="size-1 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
+            </span>
+          </p>
         </div>
       ) : (
-        <>
-          <div className={state.ok ? 'whitespace-pre-wrap text-[15px] leading-relaxed' : 'text-sm text-red-600 dark:text-red-400'}>{state.answer}</div>
+        <div className="relative animate-in fade-in slide-in-from-bottom-1 duration-500">
+          <div className={state.ok ? 'mx-auto max-w-2xl whitespace-pre-wrap text-[16px] leading-relaxed' : 'text-sm text-red-600 dark:text-red-400'}>{state.answer}</div>
           {state.lookups.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            <div className="mt-5 flex flex-wrap justify-center gap-1.5">
               {[...new Set(state.lookups)].map((l) => (
-                <span key={l} className="rounded-[4px] bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span key={l} className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
                   {l}
                 </span>
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   )
