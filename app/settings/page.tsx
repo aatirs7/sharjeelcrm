@@ -163,7 +163,7 @@ export default async function SettingsPage() {
         <SectionLabel>{t('data export')}</SectionLabel>
         <Card>
           <CardContent className="flex flex-wrap gap-2 py-5 text-sm">
-            {['deals', 'customers', 'commissions', 'payouts', 'leaderboard'].map((x) => (
+            {['deals', 'customers', 'commissions', 'payouts', 'leaderboard', 'partners', 'partner_videos', 'partner_rewards'].map((x) => (
               <a
                 key={x}
                 href={`/api/export?type=${x}`}

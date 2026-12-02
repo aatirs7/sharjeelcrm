@@ -1206,4 +1206,7 @@ export const RU: Record<string, string> = {
   "What each role can see and do": "Что может видеть и делать каждая роль",
   "Reply": "Ответить",
   "Open deal": "Открыть",
+  "Export CSV": "Скачать CSV",
+  "Chargeback on this order": "Чарджбэк по этому заказу",
+  "This order was refunded": "По этому заказу сделан возврат",
 }

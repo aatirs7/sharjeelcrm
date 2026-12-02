@@ -57,6 +57,7 @@ export default async function PartnerHubPage({ searchParams }: { searchParams: P
         marker={t('partner hub')}
         title={t('Partner Hub')}
         meta={t('{n} partners · {month}, day {day} of {days}', { n: rows.length, month: monthLabel, day, days })}
+        action={canPay ? <a href="/api/export?type=partners" className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted">{t('Export CSV')}</a> : undefined}
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

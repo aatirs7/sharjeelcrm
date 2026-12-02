@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
-import { desc } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { leads, customers, commissions, payouts, coaches, leaderboardMonths } from '@/lib/db/schema'
+import { leads, customers, commissions, payouts, coaches, leaderboardMonths, partnerContent, partnerRewards } from '@/lib/db/schema'
+import { partnerRows } from '@/lib/partners/core'
 import { PIN_COOKIE, parseSession } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +13,9 @@ function csv(rows: (string | number | null | undefined)[][]): string {
     .map((r) =>
       r
         .map((v) => {
-          const s = v == null ? '' : String(v)
+          let s = v == null ? '' : String(v)
+          // A cell starting with = + - @ would run as a formula in Excel or Sheets.
+          if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
           return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
         })
         .join(',')
@@ -23,12 +26,12 @@ function csv(rows: (string | number | null | undefined)[][]): string {
 const money = (c: number | null | undefined) => ((c ?? 0) / 100).toFixed(2)
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : '')
 
-/** Admin-only CSV export (spec §44). Types: deals, customers, commissions, payouts. */
+/** CSV export for the owner and admins (spec §44). Deals, customers, money and Partner Hub data. */
 export async function GET(req: Request): Promise<NextResponse | Response> {
   const jar = await cookies()
   const session = parseSession(jar.get(PIN_COOKIE)?.value)
-  if (session?.role !== 'admin') {
-    return NextResponse.json({ error: 'Admin only' }, { status: 403 })
+  if (session?.role !== 'admin' && session?.role !== 'owner') {
+    return NextResponse.json({ error: 'Owner or admin only' }, { status: 403 })
   }
 
   const type = new URL(req.url).searchParams.get('type') ?? 'deals'
@@ -73,6 +76,24 @@ export async function GET(req: Request): Promise<NextResponse | Response> {
       const standings = (m.standings as { rank: number; name: string; buyers: number; rewardCents: number }[] | null) ?? []
       for (const s of standings) out.push([m.month, s.rank, s.name, s.buyers, money(s.rewardCents)])
     }
+  } else if (type === 'partners') {
+    const rows = await partnerRows()
+    out = [
+      ['partner', 'promo_code', 'access', 'stage', 'tier', 'sales_this_month', 'sales_all_time', 'referred_tickets', 'video_target', 'videos_counted_this_month', 'videos_waiting_review', 'reward_this_month', 'contract_end', 'next_follow_up', 'commission_per_sale', 'in_hold', 'ready_to_pay', 'paid'],
+      ...rows.map((r) => [r.name, r.promoCode, r.accessStatus, r.hubStatus, r.tier, r.salesThisMonth, r.salesAllTime, r.referralsAllTime, r.requirement || '', r.contentThisMonth, r.contentPending, r.rewardThisMonth, r.contractEnd, r.nextFollowUp, money(r.commissionPerSaleCents), money(r.holdCents), money(r.readyCents), money(r.paidCents)]),
+    ]
+  } else if (type === 'partner_videos') {
+    const rows = await db.select({ c: partnerContent, partner: coaches.name }).from(partnerContent).innerJoin(coaches, eq(coaches.id, partnerContent.coachId)).orderBy(desc(partnerContent.createdAt))
+    out = [
+      ['partner', 'platform', 'url', 'published_on', 'campaign', 'status', 'feedback', 'reviewed_by', 'submitted_by', 'submitted_at'],
+      ...rows.map((r) => [r.partner, r.c.platform, r.c.url, r.c.publishedOn, r.c.campaign, r.c.status, r.c.feedback, r.c.reviewedBy, r.c.submittedBy, iso(r.c.createdAt)]),
+    ]
+  } else if (type === 'partner_rewards') {
+    const rows = await db.select({ r: partnerRewards, partner: coaches.name }).from(partnerRewards).innerJoin(coaches, eq(coaches.id, partnerRewards.coachId)).orderBy(desc(partnerRewards.month))
+    out = [
+      ['month', 'partner', 'status', 'package', 'cost', 'approved_by', 'approved_at', 'issued_at'],
+      ...rows.map((x) => [x.r.month, x.partner, x.r.status, x.r.package, x.r.costCents == null ? '' : money(x.r.costCents), x.r.approvedBy, iso(x.r.approvedAt), iso(x.r.issuedAt)]),
+    ]
   } else {
     return NextResponse.json({ error: 'Unknown type' }, { status: 400 })
   }

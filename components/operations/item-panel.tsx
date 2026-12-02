@@ -87,7 +87,7 @@ export async function ItemPanel({ itemId, aiOn }: { itemId: string; aiOn: boolea
         {(item.summary || item.category) && (
           <div className="mt-3 rounded-lg bg-muted/50 px-3 py-2 text-sm">
             {item.category && <span className="mr-2 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">{CATEGORY_LABELS[item.category as keyof typeof CATEGORY_LABELS] ? t(CATEGORY_LABELS[item.category as keyof typeof CATEGORY_LABELS]) : item.category}{item.urgency ? ` · ${t(titleCase(item.urgency))}` : ''}</span>}
-            {item.summary}
+            {item.kind === 'payment_problem' && item.summary ? t(item.summary) : item.summary}
           </div>
         )}
         {item.status === 'escalated' && (

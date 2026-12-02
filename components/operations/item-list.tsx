@@ -33,7 +33,7 @@ const DOT: Record<string, string> = {
 
 function headline(i: ListItem, t: TFn): string {
   if (i.kind === 'delayed_order') return `${t('Paid {age} ago, not delivered', { age: i.age })}${i.product ? ` · ${i.product}` : ''}`
-  if (i.kind === 'payment_problem') return t('Chargeback or refund on this order')
+  if (i.kind === 'payment_problem') return t(i.summary ?? 'Chargeback or refund on this order')
   if (i.summary) return i.summary
   if (i.probablyDone) return t('Customer acknowledged, probably no reply needed')
   return t('Customer waiting {age} for a reply', { age: i.age })

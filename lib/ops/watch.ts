@@ -322,15 +322,25 @@ async function watch(summary: WatchSummary, dryRun: boolean, guildId: string, st
 
   // Chargebacks and refunds: listed until someone has dealt with them.
   const problems = await db
-    .select({ id: orders.id, leadId: orders.leadId, updatedAt: orders.updatedAt, channelId: leads.discordChannelId })
+    .select({ id: orders.id, leadId: orders.leadId, updatedAt: orders.updatedAt, channelId: leads.discordChannelId, ps: orders.paymentStatus, st: orders.status })
     .from(orders)
     .leftJoin(leads, eq(leads.id, orders.leadId))
     .where(or(inArray(orders.paymentStatus, ['chargeback', 'refunded']), inArray(orders.status, ['chargeback', 'refunded'])))
   for (const p of problems) {
     const key = `payment:${p.id}`
-    if (itemByKey.has(key)) continue
+    const what = p.ps === 'chargeback' || p.st === 'chargeback' ? 'Chargeback on this order' : 'This order was refunded'
+    const existing = itemByKey.get(key)
+    if (existing) {
+      // Same order, new problem (a refund later turned into a chargeback): it comes back.
+      if (!existing.summary) await save(key, { summary: what })
+      else if (existing.summary !== what && existing.status === 'resolved') {
+        summary.reopened++
+        await save(key, { status: 'open', summary: what, since: now, baseline: false, resolvedAt: null, resolvedBy: null, resolution: null }, { action: 'reopened', detail: { reason: what } })
+      }
+      continue
+    }
     summary.opened++
-    await save(key, { kind: 'payment_problem', status: 'open', orderId: p.id, leadId: p.leadId, channelId: p.channelId, since: p.updatedAt, baseline: p.updatedAt < baselineAt }, { action: 'opened' })
+    await save(key, { kind: 'payment_problem', status: 'open', orderId: p.id, leadId: p.leadId, channelId: p.channelId, summary: what, since: p.updatedAt, baseline: p.updatedAt < baselineAt }, { action: 'opened' })
   }
 
   // Snoozes that ran out come back.
