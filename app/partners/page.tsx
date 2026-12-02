@@ -39,6 +39,7 @@ export default async function PartnerHubPage({ searchParams }: { searchParams: P
   const rows = await partnerRows(month)
   const attention = attentionFor(rows)
   const canPay = await hasCapability('payouts')
+  const caps = (await Promise.all((['coaches', 'leaderboard', 'partners'] as const).map(async (c) => ((await hasCapability(c)) ? c : null)))).filter(Boolean) as string[]
   const { day, days } = monthProgress()
   // Rewards can be settled for this month and the two before it.
   const rewardMonths = [0, 1, 2].map((k) => { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 - k, 15)); return d.toISOString().slice(0, 7) })
@@ -59,6 +60,23 @@ export default async function PartnerHubPage({ searchParams }: { searchParams: P
         meta={t('{n} partners · {month}, day {day} of {days}', { n: rows.length, month: monthLabel, day, days })}
         action={canPay ? <a href="/api/export?type=partners" className="rounded-lg border px-3 py-1.5 text-sm font-medium hover:bg-muted">{t('Export CSV')}</a> : undefined}
       />
+
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {[
+          { href: '/coaches', label: t('Coaches'), hint: t('Promo codes, logins, commission'), cap: 'coaches' as const },
+          { href: '/content', label: t('Coach posts'), hint: t('Coach posts and how they performed'), cap: 'coaches' as const },
+          { href: '/leaderboard', label: t('Leaderboard'), hint: t('Top coaches by buyers'), cap: 'leaderboard' as const },
+          { href: '/outreach', label: t('Outreach'), hint: t('Find new partners. Under construction'), cap: 'partners' as const, soon: true },
+        ]
+          .filter((l) => caps.includes(l.cap))
+          .map((l) => (
+            <Link key={l.href} href={l.href} title={l.hint} className="group flex items-center gap-2 rounded-xl border bg-card px-4 py-2 text-sm font-medium transition hover:border-primary/40 hover:bg-primary/5">
+              {l.label}
+              {l.soon && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">{t('soon')}</span>}
+              <span className="text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary">→</span>
+            </Link>
+          ))}
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard label={t('Active partners')} value={active.length} sub={t('{n} with sales this month', { n: sellingThisMonth })} />

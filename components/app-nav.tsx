@@ -85,6 +85,13 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
     const items = NAV.filter((n) => n.group === m.group);
     if (!items.length) continue;
     const current = items.some((n) => isActive(pathname, n.href));
+    // Partners: the Partner Hub is its own tab; coaches, content, leaderboard
+    // and outreach are reached from inside it.
+    const hub = m.group === "partners" ? items.find((n) => n.href === "/partners") : undefined;
+    if (hub) {
+      entries.push(<NavLink key="partners" item={hub} label={t("Partner Hub")} active={current} />);
+      continue;
+    }
     entries.push(
       <DropdownMenu key={m.group}>
         <DropdownMenuTrigger

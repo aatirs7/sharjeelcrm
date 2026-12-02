@@ -1231,4 +1231,6 @@ export const RU: Record<string, string> = {
   "Ask AI": "Спросить ИИ",
   "Ask me anything": "Спросите что угодно",
   "Deals, orders, tickets, customers, coaches or payouts. I only answer from what is in the CRM.": "Сделки, заказы, тикеты, клиенты, коучи или выплаты. Я отвечаю только по данным CRM.",
+  "Outreach": "Поиск партнёров",
+  "Coach posts": "Публикации коучей",
 }
