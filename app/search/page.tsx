@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { or, ilike, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { leads, customers, products, coaches } from '@/lib/db/schema'
-import { aiConfigured } from '@/lib/ops/ai'
+import { assistantAvailable } from '@/lib/ops/assistant-access'
 import { AskBar, ExampleChips } from '@/components/search/ask-bar'
 import { AiAnswer } from '@/components/search/ai-answer'
 import { cn } from '@/lib/utils'
@@ -27,7 +27,7 @@ const STATUS_TONE: Record<string, string> = {
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams
   const query = (q ?? '').trim().slice(0, 500)
-  const aiOn = await aiConfigured()
+  const aiOn = await assistantAvailable()
   const asking = !!query && aiOn && isQuestion(query)
   const like = `%${query}%`
   const dealNum = Number(query.replace(/^deal-?/i, ''))

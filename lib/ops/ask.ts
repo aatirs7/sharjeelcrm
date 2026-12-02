@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { coaches, customers, leads, opsItems, opsTicketScans, orders } from '../db/schema'
+import { coaches, commissions, customers, inventoryItems, leads, opsItems, opsTicketScans, orders, payouts, products, tasks } from '../db/schema'
 import { formatCents } from '../money'
 import { getAnthropicKey } from './secret'
 import { cleanReply, DRAFT_MODEL } from './ai'
@@ -248,6 +248,124 @@ const LOOKUPS: Lookup[] = [
   },
 ]
 
+const MORE_LOOKUPS: Lookup[] = [
+  {
+    tool: tool('coach_commissions', 'Commission per coach or affiliate: waiting out the 7-day hold, approved and ready to pay, paid, cancelled. Only for people with money access.', {
+      coach: { type: ['string', 'null'], description: 'Coach name or promo code (partial match), or null for all coaches.' },
+    }),
+    run: async (input, money) => {
+      if (!money) return { error: 'This person does not have access to commission figures.' }
+      const q = typeof input.coach === 'string' && input.coach.trim() ? `%${input.coach.trim().slice(0, 40)}%` : null
+      const rows = await db
+        .select({
+          coach: coaches.name,
+          code: coaches.promoCode,
+          status: commissions.status,
+          n: sql<number>`count(*)::int`,
+          cents: sql<number>`coalesce(sum(${commissions.amountCents}), 0)::int`,
+        })
+        .from(commissions)
+        .innerJoin(coaches, eq(coaches.id, commissions.coachId))
+        .where(q ? or(ilike(coaches.name, q), ilike(coaches.promoCode, q)) : undefined)
+        .groupBy(coaches.name, coaches.promoCode, commissions.status)
+      const by = new Map<string, Record<string, string | number>>()
+      for (const r of rows) {
+        const k = `${r.coach} (${r.code ?? 'no code'})`
+        const e = by.get(k) ?? { coach: k }
+        e[r.status] = `${formatCents(r.cents)} (${r.n})`
+        by.set(k, e)
+      }
+      return { note: 'pending = still in the 7-day hold; approved = ready to pay; paid = already paid out.', coaches: [...by.values()].slice(0, 25) }
+    },
+  },
+  {
+    tool: tool('open_tasks', 'Open staff tasks (deliveries to make, follow-ups, warranty expiry reminders), oldest due first.', {}),
+    run: async () => {
+      const rows = await db
+        .select({ type: tasks.type, title: tasks.title, due: tasks.dueAt })
+        .from(tasks)
+        .where(eq(tasks.status, 'open'))
+        .orderBy(tasks.dueAt)
+      const byType = rows.reduce<Record<string, number>>((m, r) => ((m[r.type ?? 'other'] = (m[r.type ?? 'other'] ?? 0) + 1), m), {})
+      return { total: rows.length, by_type: byType, oldest: rows.slice(0, MAX_ROWS).map((r) => ({ type: r.type, title: r.title, due: day(r.due) })) }
+    },
+  },
+  {
+    tool: tool('warranties', 'Delivered orders whose warranty ends within the next N days (or has ended in the last N days).', {
+      days: { type: ['number', 'null'], description: 'Window in days, default 7.' },
+      ended: { type: ['boolean', 'null'], description: 'True for warranties that already ended recently.' },
+    }),
+    run: async (input) => {
+      const days = typeof input.days === 'number' ? Math.min(Math.max(input.days, 1), 90) : 7
+      const now = new Date()
+      const edge = new Date(now.getTime() + (input.ended ? -1 : 1) * days * 24 * HOUR)
+      const rows = await db
+        .select({ end: orders.warrantyEnd, product: orders.package, deal: leads.dealNumber, user: leads.discordUsername })
+        .from(orders)
+        .leftJoin(leads, eq(leads.id, orders.leadId))
+        .where(input.ended ? and(gte(orders.warrantyEnd, edge), lt(orders.warrantyEnd, now)) : and(gte(orders.warrantyEnd, now), lt(orders.warrantyEnd, edge)))
+        .orderBy(orders.warrantyEnd)
+      return {
+        note: 'Only orders marked delivered have a warranty date.',
+        count: rows.length,
+        orders: rows.slice(0, MAX_ROWS).map((r) => ({ deal: r.deal ? `DEAL-${r.deal}` : null, customer: r.user, product: r.product, warranty_ends: day(r.end) })),
+      }
+    },
+  },
+  {
+    tool: tool('stock', 'Account stock in the inventory: how many are available, reserved or sold, per product.', {}),
+    run: async () => {
+      const rows = await db
+        .select({ product: products.name, status: inventoryItems.status, n: sql<number>`count(*)::int` })
+        .from(inventoryItems)
+        .leftJoin(products, eq(products.id, inventoryItems.productId))
+        .groupBy(products.name, inventoryItems.status)
+      return { note: 'Only stock that staff added on the Inventory page.', rows }
+    },
+  },
+  {
+    tool: tool('recent_sales', 'The most recent paid sales, newest first, optionally in a date range.', dateRange),
+    run: async (input, money) => {
+      const { from, to } = range(input)
+      const rows = await db
+        .select({ o: orders, deal: leads.dealNumber, user: leads.discordUsername, coach: coaches.name })
+        .from(orders)
+        .leftJoin(leads, eq(leads.id, orders.leadId))
+        .leftJoin(coaches, eq(coaches.id, orders.sourceCoachId))
+        .where(and(eq(orders.paymentStatus, 'paid'), gte(orders.paidAt, from), lt(orders.paidAt, to)))
+        .orderBy(desc(orders.paidAt))
+        .limit(MAX_ROWS)
+      return rows.map((r) => ({
+        deal: r.deal ? `DEAL-${r.deal}` : 'website order',
+        customer: r.user,
+        product: r.o.package,
+        paid: day(r.o.paidAt),
+        method: r.o.paymentMethod,
+        referred_by: r.coach,
+        delivered: day(r.o.deliveredAt),
+        ...(money ? { price: formatCents(r.o.priceCents) } : {}),
+      }))
+    },
+  },
+  {
+    tool: tool('payouts_history', 'Payouts already sent to coaches, newest first. Only for people with money access.', dateRange),
+    run: async (input, money) => {
+      if (!money) return { error: 'This person does not have access to payout figures.' }
+      const { from, to } = range(input)
+      const rows = await db
+        .select({ p: payouts, coach: coaches.name })
+        .from(payouts)
+        .innerJoin(coaches, eq(coaches.id, payouts.coachId))
+        .where(and(gte(payouts.paidAt, from), lt(payouts.paidAt, to)))
+        .orderBy(desc(payouts.paidAt))
+        .limit(MAX_ROWS)
+      return rows.map((r) => ({ coach: r.coach, amount: formatCents(r.p.totalCents), buyers: r.p.buyerCount, paid: day(r.p.paidAt), method: r.p.method }))
+    },
+  },
+]
+
+const ALL_LOOKUPS = [...LOOKUPS, ...MORE_LOOKUPS]
+
 function system(money: boolean): string {
   const today = new Date().toISOString().slice(0, 10)
   return `You answer questions from the ShahAccs team about their business, using only the lookups provided. ShahAccs sells TikTok Shop accounts through Discord tickets; each ticket is a deal (DEAL-number) and a paid deal has an order.
@@ -257,7 +375,11 @@ Today is ${today}. Times are UTC.
 Rules:
 - Use the lookups for every number and name. Never guess, estimate or fill in data a lookup did not return. If no lookup can answer (for example supplier data, which the CRM does not record), say plainly that the CRM does not track it.
 - If a lookup returns a note about coverage (for example "only since Operations started"), mention it.
-${money ? '' : '- This person does not have access to revenue or money figures. Do not provide or work out money amounts.\n'}- Answer briefly and plainly: lead with the answer, then a short list if useful. Use deal numbers like DEAL-11447. No headings. Never use the em dash character.`
+${money ? '' : '- This person does not have access to revenue or money figures. Do not provide or work out money amounts.\n'}- Answer briefly and plainly: lead with the answer, then a short list if useful. Use deal numbers like DEAL-11447. No headings, no tables, no markdown bold. Never use the em dash character.
+- If the question is unclear, give the most likely answer and say what you assumed.
+- For "how do I" questions about using the CRM, answer from this map of the app:
+  Operations: everything needing attention (customers waiting, delayed orders, chargebacks), AI reply drafts with Approve & send, and marking deliveries. Ask: this assistant and search. Deals: every ticket and its status. Orders: paid sales, mark delivered, warranty. Customers: buyer history. Money menu: dashboard, revenue, analytics, payouts (pay coaches). Partners menu: coaches (promo codes, login codes, commission), content, leaderboard. More menu: issues, tasks, products (prices), inventory (stock), workers (staff logins), fraud, audit log, settings (payment links, crypto wallets, Operations settings and policies), permissions.
+  In Discord tickets staff use the buttons: Claim, Mark Paid (records the sale), Mark Completed (marks it delivered and starts the warranty).`
 }
 
 export interface AskResult {
@@ -267,12 +389,17 @@ export interface AskResult {
   usage?: { inputTokens: number; outputTokens: number }
 }
 
-export async function askCrm(question: string, money: boolean): Promise<AskResult> {
+export async function askCrm(question: string, money: boolean, history: { q: string; a: string }[] = []): Promise<AskResult> {
   const key = await getAnthropicKey()
   if (!key) return { ok: false, answer: 'Add a Claude API key in Settings to use this.', lookups: [] }
   const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 50_000 })
-  const tools = LOOKUPS.map((l) => l.tool)
-  const messages: Anthropic.MessageParam[] = [{ role: 'user', content: question.slice(0, 1000) }]
+  const tools = ALL_LOOKUPS.map((l) => l.tool)
+  // Earlier turns of this chat, as plain text, so follow-ups like "and last month?" work.
+  const messages: Anthropic.MessageParam[] = []
+  for (const h of history.slice(-6)) {
+    messages.push({ role: 'user', content: h.q.slice(0, 1000) }, { role: 'assistant', content: h.a.slice(0, 2000) || '(no answer)' })
+  }
+  messages.push({ role: 'user', content: question.slice(0, 1000) })
   const used: string[] = []
   const usage = { inputTokens: 0, outputTokens: 0 }
   try {
@@ -299,7 +426,7 @@ export async function askCrm(question: string, money: boolean): Promise<AskResul
       }
       const results: Anthropic.ToolResultBlockParam[] = []
       for (const call of calls) {
-        const lookup = LOOKUPS.find((l) => l.tool.name === call.name)
+        const lookup = ALL_LOOKUPS.find((l) => l.tool.name === call.name)
         used.push(call.name)
         try {
           const out = lookup ? await lookup.run(call.input as Json, money) : { error: 'unknown lookup' }
@@ -330,5 +457,11 @@ export const LOOKUP_LABELS: Record<string, string> = {
   deal_details: 'deal details',
   tickets_summary: 'tickets',
   referral_sales: 'referral sales',
+  coach_commissions: 'commissions',
+  open_tasks: 'tasks',
+  warranties: 'warranties',
+  stock: 'stock',
+  recent_sales: 'recent sales',
+  payouts_history: 'payouts',
 }
 

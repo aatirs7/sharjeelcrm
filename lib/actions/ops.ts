@@ -17,6 +17,7 @@ import { cleanReply, TRIAGE_MODEL } from '../ops/ai'
 import { contextFor, labelAndDraft, recentMessages } from '../ops/watch'
 import { saveAnthropicKey } from '../ops/secret'
 import { askCrm, LOOKUP_LABELS } from '../ops/ask'
+import { assistantAvailable } from '../ops/assistant-access'
 import { effectiveCan, type Role } from '../permissions'
 
 /**
@@ -362,18 +363,19 @@ export async function saveClaudeKey(key: string | null): Promise<ActionResult> {
 
 // ---------------------------------------------------------------- ask the CRM
 
-export async function askTheCrm(question: string): Promise<{ ok: boolean; answer: string; lookups: string[] }> {
+export async function askTheCrm(question: string, history: { q: string; a: string }[] = []): Promise<{ ok: boolean; answer: string; lookups: string[] }> {
   let who: { name: string; role: string }
   try {
     who = await actor()
   } catch {
     return { ok: false, answer: 'You need to be signed in as staff.', lookups: [] }
   }
+  if (!(await assistantAvailable())) return { ok: false, answer: 'The assistant is not switched on yet.', lookups: [] }
   const q = question.trim()
   if (q.length < 3) return { ok: false, answer: 'Type a question first.', lookups: [] }
   const overrides = await getSetting('roleOverrides')
   const money = effectiveCan(who.role as Role, 'financials', overrides)
-  const res = await askCrm(q, money)
+  const res = await askCrm(q, money, Array.isArray(history) ? history.slice(-6).map((h) => ({ q: String(h.q ?? ''), a: String(h.a ?? '') })) : [])
   await db.insert(opsEvents).values({ itemId: null, action: 'asked', actor: who.name, detail: { question: q.slice(0, 500), lookups: res.lookups, usage: res.usage ?? null } })
   return { ok: res.ok, answer: res.answer, lookups: res.lookups.map((l) => LOOKUP_LABELS[l] ?? l) }
 }

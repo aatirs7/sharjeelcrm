@@ -7,7 +7,9 @@ import { WhatsNew } from "@/components/whats-new";
 import { PwaRegistrar } from "@/components/pwa-registrar";
 import { getSession } from "@/lib/auth";
 import { getRoleOverrides } from "@/lib/settings";
-import { effectiveCaps } from "@/lib/permissions";
+import { effectiveCaps, isStaffRole } from "@/lib/permissions";
+import { AssistantWidget } from "@/components/assistant/assistant-widget";
+import { assistantAvailable, assistantVisible } from "@/lib/ops/assistant-access";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -65,6 +67,7 @@ export default async function RootLayout({
           <main className="flex-1 w-full max-w-[76rem] mx-auto px-5 py-8 md:py-10 space-y-8">
             {children}
           </main>
+          {session && isStaffRole(session.role) && (await assistantVisible()) && <AssistantWidget aiOn={await assistantAvailable()} />}
           <Toaster />
         </ThemeProvider>
       </body>
