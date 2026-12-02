@@ -3,25 +3,14 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  Users,
-  Tag,
-  Clock,
-  Wallet,
-  KeyRound,
-  Trophy,
-  Sparkles,
-  Bot,
-  Megaphone,
-  ArrowRight,
-} from 'lucide-react'
+import { Sparkles, Bot, ArrowRight, Languages, LayoutGrid, Radar, Search, MessageCircle, Handshake, Video } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useT } from '@/lib/i18n/client'
 
 // Bump this key when there is a new tour so it auto-shows again.
-const SEEN_KEY = 'crm_whatsnew_v2'
+const SEEN_KEY = 'crm_whatsnew_v3'
 
 type Step = {
   icon: React.ComponentType<{ className?: string }>
@@ -29,65 +18,72 @@ type Step = {
   body: string
   href?: string
   cta?: string
+  /** Only shown when the AI features are switched on for this user. */
+  ai?: boolean
 }
 
 const STEPS: Step[] = [
   {
     icon: Sparkles,
-    title: 'Your CRM is now a coach platform',
-    body: 'Sales can be credited to a coach, commissions run on a 7-day hold-and-approve cycle, and payouts batch automatically. Here is a quick tour of everything new.',
+    title: 'Welcome to ShahACCS CRM',
+    body: 'Big update. New name, a cleaner menu, a Russian version, an Operations page that shows who is waiting, and a Partner Hub for your coaches and creators. Here is a quick tour.',
   },
   {
-    icon: Users,
-    title: 'Coaches',
-    body: 'Every coach gets a promo code, tracking link, tier (bronze / silver / gold), and status. Add and manage them all in one place.',
-    href: '/coaches',
-    cta: 'Open Coaches',
+    icon: Languages,
+    title: 'Russian language',
+    body: 'Use the EN / RU switch at the top right. The whole CRM switches to Russian, and the highlighted button shows which language is on.',
   },
   {
-    icon: Tag,
-    title: 'Automatic attribution',
-    body: 'When a buyer cites a coach’s promo code in a ticket, that ticket and its order are credited to the coach. Anything unattributed can be assigned by hand on the order page.',
+    icon: LayoutGrid,
+    title: 'A cleaner menu',
+    body: 'The main pages are always visible at the top. Money, Partners and More open small menus with everything else, so nothing scrolls.',
   },
   {
-    icon: Clock,
-    title: 'Commissions with a 7-day hold',
-    body: 'Each credited sale creates a commission that holds for 7 days, then approves automatically, unless the charge is refunded or disputed, in which case it cancels. No manual tracking.',
-  },
-  {
-    icon: Wallet,
-    title: 'Payouts',
-    body: 'Batch a coach’s approved commissions into one paid payout, with method and proof recorded. Held vs payable vs paid to date is always visible per coach.',
-    href: '/payouts',
-    cta: 'Open Payouts',
-  },
-  {
-    icon: KeyRound,
-    title: 'Coach logins',
-    body: 'Generate a one-time login code for a coach on the Coaches page. They log in with it and see only their own numbers: tickets, confirmed buyers, commission, and next payout.',
-    href: '/coaches',
-    cta: 'Open Coaches',
-  },
-  {
-    icon: Trophy,
-    title: 'Leaderboard & content',
-    body: 'The leaderboard ranks coaches by confirmed buyers each week and assigns tiers monthly. Content tracks each coach’s posts: views, DMs, buyers, and revenue.',
-    href: '/leaderboard',
-    cta: 'Open Leaderboard',
+    icon: Radar,
+    title: 'Operations',
+    body: 'One page for the day: customers waiting for a reply, paid orders not delivered yet, refund and replacement requests, and anything that needs a manager. It checks your Discord tickets every 5 minutes.',
+    href: '/operations',
+    cta: 'Open Operations',
   },
   {
     icon: Bot,
-    title: 'Discord roles, automatic',
-    body: 'Every coach is linked to their Discord lead + partner roles. When a buyer’s ticket cites a coach’s promo code they get that coach’s lead role, and once they’re a confirmed buyer they get the partner role, assigned by the bot, no manual work.',
+    title: 'AI reply drafts',
+    body: 'For each waiting customer the AI writes a reply using your rules from Settings. Nothing is sent until someone presses Approve & Send. You can edit, regenerate or escalate.',
+    href: '/operations',
+    cta: 'Open Operations',
+    ai: true,
   },
   {
-    icon: Megaphone,
-    title: 'Discord announcements & tagging',
-    body: 'New tickets are auto-tagged by keyword (shop / bundle / coach / partner / support). The weekly leaderboard posts to #affiliates-program every Monday, and every payout drops a proof message there automatically.',
+    icon: Search,
+    title: 'Ask the CRM',
+    body: 'Find any customer, deal or order in one search box. Type a name, Discord username, deal number or promo code.',
+    href: '/search',
+    cta: 'Open Ask',
+  },
+  {
+    icon: MessageCircle,
+    title: 'Ask questions in plain words',
+    body: 'Press the chat button in the bottom corner on any page and ask, for example: how many sales this week, who is waiting for a reply, how much do I owe coaches. Answers come from your real data, in Russian or English.',
+    ai: true,
+  },
+  {
+    icon: Handshake,
+    title: 'Partner Hub',
+    body: 'Every coach and creator in one place: status, tier, contract dates, video targets, monthly rewards, notes and tasks. The top of the page lists who needs attention today.',
+    href: '/partners',
+    cta: 'Open Partner Hub',
+  },
+  {
+    icon: Video,
+    title: 'Videos and monthly rewards',
+    body: 'Partners send links to the videos they post. Your team approves or rejects them, duplicates are caught automatically, and partners who hit their monthly target show up for a reward.',
+    href: '/partners',
+    cta: 'Open Partner Hub',
   },
 ]
 
-export function WhatsNew({ role = 'admin' }: { role?: string }) {
+export function WhatsNew({ role = 'admin', aiOn = false }: { role?: string; aiOn?: boolean }) {
+  const steps = STEPS.filter((s) => !s.ai || aiOn)
   const pathname = usePathname()
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -132,9 +128,9 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
 
   if (role !== 'admin' && role !== 'owner') return null
 
-  const step = STEPS[i]
+  const step = steps[Math.min(i, steps.length - 1)]
   const Icon = step.icon
-  const last = i === STEPS.length - 1
+  const last = i === steps.length - 1
 
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
@@ -145,7 +141,7 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
           </span>
           <div className="space-y-4">
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">
-              {t("what's new · {step} of {total}", { step: i + 1, total: STEPS.length })}
+              {t("what's new · {step} of {total}", { step: i + 1, total: steps.length })}
             </p>
             <h2 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
               {t(step.title)}
@@ -168,7 +164,7 @@ export function WhatsNew({ role = 'admin' }: { role?: string }) {
 
           {/* progress dots */}
           <div className="flex items-center gap-2 pt-1">
-            {STEPS.map((_, d) => (
+            {steps.map((_, d) => (
               <button
                 key={d}
                 aria-label={t('Step {n}', { n: d + 1 })}

@@ -67,7 +67,7 @@ export default async function RootLayout({
           <LangProvider lang={lang}>
           <PwaRegistrar />
           <AppNav role={role} allowed={allowed} />
-          <WhatsNew role={role} />
+          <WhatsNew role={role} aiOn={!!session && isStaffRole(session.role) && (await assistantAvailable())} />
           <main className="flex-1 w-full max-w-[76rem] mx-auto px-5 py-8 md:py-10 space-y-8">
             {children}
           </main>
