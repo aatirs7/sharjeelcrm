@@ -23,7 +23,7 @@ const STAFF_NAV: NavItem[] = [
   { href: "/", label: "dashboard", cap: "financials", group: "main" },
   { href: "/operations", label: "operations", cap: "deals", group: "main" },
   { href: "/search", label: "ask", cap: "deals", group: "main" },
-  { href: "/tickets", label: "deals", cap: "deals", group: "main" },
+  { href: "/tickets", label: "tickets", cap: "deals", group: "main" },
   { href: "/orders", label: "orders", cap: "deals", group: "main" },
   { href: "/customers", label: "customers", cap: "deals", group: "main" },
   { href: "/revenue", label: "revenue", cap: "financials", group: "money", hint: "Money in, by day and product" },
