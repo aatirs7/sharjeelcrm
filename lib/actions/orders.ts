@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '../db'
 import { orders, coaches, leads, orderStatus, paymentStatus, paymentMethod } from '../db/schema'
-import { requireRep } from '../auth'
+import { requireCapability, requireRep } from '../auth'
 import { computeOrderMoney, commissionForSale } from '../money'
 import { syncOrderCommission } from '../commissions'
 import { logAudit } from '../audit'
@@ -38,7 +38,8 @@ export interface UpdatePaymentInput {
  * Order status is managed separately (setOrderStatus / markDelivered).
  */
 export async function updateOrderPayment(id: string, input: UpdatePaymentInput): Promise<void> {
-  await requireRep()
+  // Refunds and chargebacks move money and cancel commissions: money access only.
+  await requireCapability('financials')
   const order = await db.query.orders.findFirst({ where: eq(orders.id, id) })
   if (!order) throw new Error('Order not found')
 
@@ -84,7 +85,8 @@ export async function updateOrderPayment(id: string, input: UpdatePaymentInput):
  * both the previous and new coach. (M3 keeps the commission ledger row in sync.)
  */
 export async function assignOrderCoach(id: string, coachId: string | null): Promise<void> {
-  await requireRep()
+  // Decides who earns a commission: money access only.
+  await requireCapability('financials')
   const order = await db.query.orders.findFirst({ where: eq(orders.id, id) })
   if (!order) throw new Error('Order not found')
   const previousCoachId = order.sourceCoachId

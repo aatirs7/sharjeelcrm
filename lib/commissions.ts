@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from './db'
 import { commissions, orders, leads, coaches, leaderboardMonths } from './db/schema'
 import { getSettings } from './settings'
@@ -36,8 +36,27 @@ export async function syncOrderCommission(orderId: string): Promise<void> {
       await db.delete(commissions).where(eq(commissions.id, existing.id))
       if (order.sourceCoachId) await recomputeCoachRollups(order.sourceCoachId)
     }
+    // Refunded or charged back right now: an approved commission must stop
+    // being payable straight away (not at tomorrow's sweep), and one already
+    // paid is reversed for review, exactly as the sweep would.
+    const reason = order.paymentStatus === 'refunded' ? 'refund' : order.paymentStatus === 'chargeback' ? 'chargeback' : null
+    if (existing && reason && (existing.status === 'approved' || existing.status === 'paid')) {
+      const now = new Date()
+      await db
+        .update(commissions)
+        .set(
+          existing.status === 'paid'
+            ? { status: 'reversed', cancelledAt: now, cancelReason: reason, needsReview: true }
+            : { status: 'cancelled', cancelledAt: now, cancelReason: reason },
+        )
+        .where(and(eq(commissions.id, existing.id), eq(commissions.status, existing.status)))
+      await recomputeCoachRollups(existing.coachId)
+    }
     return
   }
+  // A banned or paused coach earns nothing on new sales.
+  const earner = await db.query.coaches.findFirst({ where: eq(coaches.id, order.sourceCoachId!) })
+  if (!existing && earner && earner.status !== 'active') return
 
   const eligibleAt = new Date((order.paidAt ? new Date(order.paidAt).getTime() : Date.now()) + 7 * DAY)
   if (!existing) {
@@ -297,7 +316,7 @@ export async function finalizePreviousMonth(): Promise<string | null> {
     const w = standings[0]
     const lines = standings
       .slice(0, 3)
-      .map((s) => `${['🥇', '🥈', '🥉'][s.rank - 1]} ${s.name} — ${s.buyers} buyers${s.rewardCents ? ` · ${formatCents(s.rewardCents)}` : ''}`)
+      .map((s) => `${['🥇', '🥈', '🥉'][s.rank - 1]} ${s.name}: ${s.buyers} buyers${s.rewardCents ? ` · ${formatCents(s.rewardCents)}` : ''}`)
     await postAdminNotify(`🏆 ${key} leaderboard winner: ${w.name}`, lines, 0xf59e0b)
     if (process.env.AFFILIATE_CHANNEL_ID) {
       await postToChannel(process.env.AFFILIATE_CHANNEL_ID, {

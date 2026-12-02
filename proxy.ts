@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
   }
 
   if (session.role === 'coach') {
-    if (!pathname.startsWith('/coach')) {
+    // Exactly /coach and below: '/coaches' (the admin list) also starts with '/coach'.
+    if (!(pathname === '/coach' || pathname.startsWith('/coach/'))) {
       const url = request.nextUrl.clone()
       url.pathname = '/coach'
       url.search = ''

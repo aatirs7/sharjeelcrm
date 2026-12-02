@@ -399,7 +399,7 @@ export async function postTagButtons(
     embeds: [
       {
         title: 'New ticket → lead',
-        description: `**${buyerUsername}** opened a ticket — [open it](${ticketLink})\nClassify so the CRM knows what it is.`,
+        description: `**${buyerUsername}** opened a ticket: [open it](${ticketLink})\nClassify so the CRM knows what it is.`,
         color: 0x3b82f6,
       },
     ],
@@ -441,7 +441,7 @@ export async function postTicketNotice(
     embeds: [
       {
         title: 'New ticket → lead',
-        description: `**${buyerUsername}** opened a ticket — [open it](${ticketLink})\nAuto-classified as ${label}.`,
+        description: `**${buyerUsername}** opened a ticket: [open it](${ticketLink})\nAuto-classified as ${label}.`,
         color: 0x3b82f6,
       },
     ],

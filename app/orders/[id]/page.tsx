@@ -110,7 +110,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               <Row label="Net profit" value={formatCents(order.netProfitCents ?? 0)} />
               {commissionExceedsProfit(order) && (
                 <p className="mt-2 rounded-md bg-rose-100 px-2 py-1.5 text-xs text-rose-800 dark:bg-rose-950 dark:text-rose-300">
-                  Commission exceeds profit — this sale nets negative.
+                  Commission is higher than profit, so this sale loses money.
                 </p>
               )}
             </CardContent>

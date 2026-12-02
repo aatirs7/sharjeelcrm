@@ -65,7 +65,7 @@ export function DeliveredList({ rows }: { rows: DeliveryRow[] }) {
         These customers were sent their login details in the ticket, but the deal was never marked completed. Marking them delivered
         uses the date the details were sent, starts the warranty from that date and closes the deal. Open any you are unsure about first.
       </p>
-      <div className="sticky top-16 md:top-36 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/90 px-3 py-2 backdrop-blur">
+      <div className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/90 px-3 py-2 backdrop-blur">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.orderId)))} />
           Select all ({rows.length})

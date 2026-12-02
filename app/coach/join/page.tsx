@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic'
 
 const ERRORS: Record<string, string> = {
   promo_taken: 'That promo code was just taken. Please pick another.',
+  not_active: 'Your partner account is paused. Message the team in Discord to get it reactivated.',
   oauth_state: 'Sign-up expired, please try again.',
   oauth_token: 'Discord sign-in failed, please try again.',
   oauth_me: 'Could not read your Discord profile.',

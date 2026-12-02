@@ -14,7 +14,7 @@ export function MarkDeliveredButton({ orderId }: { orderId: string }) {
     startTransition(async () => {
       try {
         await markDelivered(orderId)
-        toast.success('Marked delivered — warranty started')
+        toast.success('Marked delivered. Warranty started.')
         router.refresh()
       } catch {
         toast.error('Could not mark delivered')

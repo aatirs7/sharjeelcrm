@@ -1,10 +1,10 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { commissions, payouts, coaches } from '../db/schema'
-import { requireAdmin } from '../auth'
+import { requireAdmin, requireCapability } from '../auth'
 import { recomputeCoachRollups } from '../automations'
 import { postPayoutProof } from '../discord-posts'
 import { logAudit } from '../audit'
@@ -24,28 +24,22 @@ export interface PayoutInput {
  * (or null when there is nothing to pay).
  */
 export async function payoutCoach(coachId: string, input: PayoutInput = {}): Promise<string | null> {
-  await requireAdmin()
-
-  const approved = await db
-    .select()
-    .from(commissions)
-    .where(
-      and(eq(commissions.coachId, coachId), eq(commissions.status, 'approved'), isNull(commissions.payoutId))
-    )
-  if (approved.length === 0) return null
-
-  const totalCents = approved.reduce((s, c) => s + c.amountCents, 0)
+  await requireCapability('payouts')
   const now = new Date()
   const periodStart = new Date(now.getTime() - 7 * DAY)
 
+  // Create the payout first, then claim its commissions in one conditional
+  // update. A double-click (or "Pay" racing "Approve & pay") makes the second
+  // call claim nothing, so the same commissions can never be paid twice, and
+  // a commission cancelled or refunded meanwhile is never flipped to paid.
   const [payout] = await db
     .insert(payouts)
     .values({
       coachId,
       periodStart: periodStart.toISOString().slice(0, 10),
       periodEnd: now.toISOString().slice(0, 10),
-      buyerCount: approved.length,
-      totalCents,
+      buyerCount: 0,
+      totalCents: 0,
       status: 'paid',
       paidAt: now,
       method: input.method?.trim() || null,
@@ -53,13 +47,24 @@ export async function payoutCoach(coachId: string, input: PayoutInput = {}): Pro
       notes: input.notes?.trim() || null,
     })
     .returning()
-
-  for (const c of approved) {
-    await db
-      .update(commissions)
-      .set({ status: 'paid', paidAt: now, payoutId: payout.id })
-      .where(eq(commissions.id, c.id))
+  const approved = await db
+    .update(commissions)
+    .set({ status: 'paid', paidAt: now, payoutId: payout.id })
+    .where(
+      and(
+        eq(commissions.coachId, coachId),
+        eq(commissions.status, 'approved'),
+        isNull(commissions.payoutId),
+        sql`${commissions.orderId} in (select id from orders where payment_status = 'paid')`,
+      ),
+    )
+    .returning({ amountCents: commissions.amountCents })
+  if (approved.length === 0) {
+    await db.delete(payouts).where(eq(payouts.id, payout.id))
+    return null
   }
+  const totalCents = approved.reduce((s, c) => s + c.amountCents, 0)
+  await db.update(payouts).set({ totalCents, buyerCount: approved.length }).where(eq(payouts.id, payout.id))
 
   await recomputeCoachRollups(coachId)
 

@@ -64,6 +64,8 @@ export function tierForBuyers(confirmedBuyers: number): CoachTier {
 export interface CommissionCoach {
   tier?: CoachTier | null
   commissionRate?: number | string | null
+  /** A per-coach flat amount agreed with this coach (e.g. $150), overriding the default. */
+  commissionCents?: number | null
 }
 
 /**
@@ -75,7 +77,7 @@ export interface CommissionCoach {
 export function commissionForSale(priceCents: number, coach: CommissionCoach | null | undefined): number {
   if (!coach) return 0
   if (COMMISSION_MODE === 'flat') {
-    return FLAT_COMMISSION_CENTS
+    return coach.commissionCents != null && coach.commissionCents >= 0 ? coach.commissionCents : FLAT_COMMISSION_CENTS
   }
   const rate = coach.commissionRate == null ? 0 : Number(coach.commissionRate)
   return rate > 0 ? Math.round(priceCents * rate) : 0

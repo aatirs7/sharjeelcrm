@@ -19,7 +19,7 @@ export function SyncStripeButton() {
           try {
             const r = await syncStripeNow()
             if (r.error) toast.error(r.error)
-            else toast.success(`Synced — ${r.created} new, ${r.updated} updated`)
+            else toast.success(`Synced: ${r.created} new, ${r.updated} updated`)
             router.refresh()
           } catch {
             toast.error('Sync failed')

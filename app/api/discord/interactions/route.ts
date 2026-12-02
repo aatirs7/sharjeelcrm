@@ -5,7 +5,7 @@ import { cancelOpenQuotes, createQuotes, quoteMessage } from '@/lib/crypto/quote
 import { applyTicketTag, type TicketTag } from '@/lib/ticket-tag'
 import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { leads, products, reps, coaches } from '@/lib/db/schema'
+import { leads, orders, products, reps, coaches } from '@/lib/db/schema'
 import { createTicketChannel, postToChannel, dget, matchKnownPromo, detectReferralCode } from '@/lib/discord'
 import { ingestTicketLead, nextDealNumber } from '@/lib/leads-ingest'
 import { postAdminNotify } from '@/lib/discord-posts'
@@ -128,7 +128,7 @@ async function postTicketControls(channelId: string): Promise<void> {
           custom_id: `product:${channelId}`,
           placeholder: 'Select a product',
           options: list.map((p) => ({
-            label: `${p.name} — ${formatCents(p.priceCents)}`.slice(0, 100),
+            label: `${p.name}: ${formatCents(p.priceCents)}`.slice(0, 100),
             value: p.id,
           })),
         },
@@ -165,7 +165,7 @@ async function postPaymentPicker(channelId: string, productName: string, priceTe
     embeds: [
       {
         title: '💳 How would you like to pay?',
-        description: `**${productName}** — ${priceText}\n\nPay by card through our secure checkout, or send crypto to one of our wallets. Either way a team member confirms it right here.`,
+        description: `**${productName}**: ${priceText}\n\nPay by card through our secure checkout, or send crypto to one of our wallets. Either way a team member confirms it right here.`,
         color: 0x2f66e6,
       },
     ],
@@ -499,7 +499,7 @@ export async function POST(req: Request): Promise<NextResponse> {
               {
                 title: '🪙 Pay with crypto',
                 description:
-                  `**${product.name}** — ${priceText}\n\n` +
+                  `**${product.name}**: ${priceText}\n\n` +
                   `Send the equivalent of **${formatCents(price)}** to one of these wallets:\n\n${list}\n\n` +
                   'Double-check the network before sending. Then reply here with the transaction hash (or a screenshot) and a team member will confirm your payment.',
                 color: 0xf59e0b,
@@ -513,17 +513,17 @@ export async function POST(req: Request): Promise<NextResponse> {
           embeds: [
             {
               title: '🪙 Pay with crypto',
-              description: `**${product.name}** — ${priceText}\n\nPlease hold on, a team member will reply here with a wallet address shortly.`,
+              description: `**${product.name}**: ${priceText}\n\nPlease hold on, a team member will reply here with a wallet address shortly.`,
               color: 0xf59e0b,
             },
           ],
         })
         await postAdminNotify(
-          '🪙 Crypto payment requested — reply needed',
+          '🪙 Crypto payment requested, reply needed',
           [dealLine, customerLine, productLine, `The buyer is waiting for a wallet address in <#${channelId}>.`, 'Tip: save wallets under Settings → Payments and the bot will post them automatically next time.'],
           0xf59e0b
         )
-        return NextResponse.json({ type: 4, data: { content: 'Noted — a team member will reply with a wallet address shortly.', flags: EPHEMERAL } })
+        return NextResponse.json({ type: 4, data: { content: 'Noted, a team member will reply with a wallet address shortly.', flags: EPHEMERAL } })
       }
       return NextResponse.json({ type: PONG })
     }
@@ -550,6 +550,11 @@ export async function POST(req: Request): Promise<NextResponse> {
         return NextResponse.json({ type: 4, data: { content: `Claimed by ${rep?.displayName ?? clicker?.username ?? 'staff'}.`, flags: EPHEMERAL } })
       }
       if (action === 'paid') {
+        // Never move a finished deal backwards or tell the buyer twice.
+        const already = await db.query.orders.findFirst({ where: eq(orders.leadId, lead.id), columns: { id: true } })
+        if (already || ['payment_received', 'fulfillment', 'completed', 'refunded', 'disputed'].includes(lead.status)) {
+          return NextResponse.json({ type: 4, data: { content: `DEAL-${lead.dealNumber} is already ${lead.status.replace(/_/g, ' ')}${already ? ' and the sale is recorded' : ''}. Nothing changed.`, flags: EPHEMERAL } })
+        }
         await db.update(leads).set({ status: 'payment_received', ...firstResp }).where(eq(leads.id, lead.id))
         await cancelOpenQuotes(lead.id).catch(() => {})
         // Tell the buyer in their ticket too, with the same delivery promise the
@@ -587,6 +592,13 @@ export async function POST(req: Request): Promise<NextResponse> {
         return NextResponse.json({ type: 4, data: { content: 'Marked paid, but no product is picked on this ticket so the sale was not recorded. Pick the product and press Mark Paid again.', flags: EPHEMERAL } })
       }
       if (action === 'complete') {
+        // A sale already recorded (card, crypto, Square) only needs delivering,
+        // even when no product was picked from the menu.
+        const recorded = await db.query.orders.findFirst({ where: eq(orders.leadId, lead.id), columns: { id: true } })
+        if (recorded) {
+          const done = await markOrderDelivered(recorded.id, { followups: true, actor: 'Discord' })
+          return NextResponse.json({ type: 4, data: { content: done.ok ? `Deal DEAL-${lead.dealNumber} completed. Warranty starts ${done.already ? 'from the earlier delivery date' : 'today'}.` : `Deal DEAL-${lead.dealNumber} completed, but: ${done.error}`, flags: EPHEMERAL } })
+        }
         if (!lead.productId) {
           return NextResponse.json({ type: 4, data: { content: 'Pick a product from the menu first.', flags: EPHEMERAL } })
         }
@@ -632,7 +644,7 @@ export async function POST(req: Request): Promise<NextResponse> {
         embeds: [
           {
             title: 'ShahACCS CRM: classify this ticket',
-            description: `Tagged **${TAG_LABEL[tag]}** by ${who}${result.ok ? '' : ' — no lead found for this ticket'}`,
+            description: `Tagged **${TAG_LABEL[tag]}** by ${who}${result.ok ? '' : ', no lead found for this ticket'}`,
             color: tag === 'purchase' ? 0x22c55e : 0xf59e0b,
           },
         ],

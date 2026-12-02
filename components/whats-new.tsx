@@ -51,7 +51,7 @@ const STEPS: Step[] = [
   {
     icon: Clock,
     title: 'Commissions with a 7-day hold',
-    body: 'Each credited sale creates a commission that holds for 7 days, then approves automatically — unless the charge is refunded or disputed, in which case it cancels. No manual tracking.',
+    body: 'Each credited sale creates a commission that holds for 7 days, then approves automatically, unless the charge is refunded or disputed, in which case it cancels. No manual tracking.',
   },
   {
     icon: Wallet,
@@ -63,21 +63,21 @@ const STEPS: Step[] = [
   {
     icon: KeyRound,
     title: 'Coach logins',
-    body: 'Generate a one-time login code for a coach on the Coaches page. They log in with it and see only their own numbers — tickets, confirmed buyers, commission, and next payout.',
+    body: 'Generate a one-time login code for a coach on the Coaches page. They log in with it and see only their own numbers: tickets, confirmed buyers, commission, and next payout.',
     href: '/coaches',
     cta: 'Open Coaches',
   },
   {
     icon: Trophy,
     title: 'Leaderboard & content',
-    body: 'The leaderboard ranks coaches by confirmed buyers each week and assigns tiers monthly. Content tracks each coach’s posts — views, DMs, buyers, and revenue.',
+    body: 'The leaderboard ranks coaches by confirmed buyers each week and assigns tiers monthly. Content tracks each coach’s posts: views, DMs, buyers, and revenue.',
     href: '/leaderboard',
     cta: 'Open Leaderboard',
   },
   {
     icon: Bot,
     title: 'Discord roles, automatic',
-    body: 'Every coach is linked to their Discord lead + partner roles. When a buyer’s ticket cites a coach’s promo code they get that coach’s lead role, and once they’re a confirmed buyer they get the partner role — assigned by the bot, no manual work.',
+    body: 'Every coach is linked to their Discord lead + partner roles. When a buyer’s ticket cites a coach’s promo code they get that coach’s lead role, and once they’re a confirmed buyer they get the partner role, assigned by the bot, no manual work.',
   },
   {
     icon: Megaphone,

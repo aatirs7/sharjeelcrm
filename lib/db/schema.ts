@@ -191,6 +191,8 @@ export const coaches = pgTable('coaches', {
   // Percent-mode rate. numeric returns as a string; see lib/money.ts.
   // TODO(sharjeel): confirm rate + whether commission comes off gross or profit.
   commissionRate: numeric('commission_rate', { precision: 5, scale: 4 }).notNull().default('0.10'),
+  // A different flat commission for this coach, in cents (null = the default $100).
+  commissionCents: integer('commission_cents'),
   tier: coachTier('tier').notNull().default('bronze'),
   payoutMethod: text('payout_method'),
   status: coachStatus('status').notNull().default('active'),
@@ -323,7 +325,11 @@ export const orders = pgTable('orders', {
   status: orderStatus('status').notNull().default('paid'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-})
+}, (t) => [
+  // One ticket is one sale: two payment paths racing (Blitz return page and
+  // webhook, Mark Paid and a card webhook) can't create two orders.
+  uniqueIndex('orders_lead_id_unique').on(t.leadId).where(sql`${t.leadId} is not null`),
+])
 
 // ---------------------------------------------------------------------------
 // payouts — a 7-day batch of a coach's approved commissions. Declared before

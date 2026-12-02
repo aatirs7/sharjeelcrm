@@ -25,7 +25,7 @@ export interface BlitzTotals {
 export async function getBlitzTotals(): Promise<BlitzTotals> {
   const [rows, waiting] = await Promise.all([
     db
-      .select({ priceCents: orders.priceCents, status: orders.status, paidAt: orders.paidAt, createdAt: orders.createdAt })
+      .select({ priceCents: orders.priceCents, status: orders.status, paymentStatus: orders.paymentStatus, paidAt: orders.paidAt, createdAt: orders.createdAt })
       .from(orders)
       .innerJoin(leads, and(eq(orders.leadId, leads.id), eq(orders.transactionId, leads.blitzOrderId))),
     db
@@ -49,7 +49,7 @@ export async function getBlitzTotals(): Promise<BlitzTotals> {
     waitingCheckouts: waiting.length,
   }
   for (const r of rows) {
-    if (r.status === 'refunded' || r.status === 'chargeback') {
+    if (r.paymentStatus === 'refunded' || r.paymentStatus === 'chargeback' || r.status === 'refunded' || r.status === 'chargeback') {
       out.refundedCents += r.priceCents
       continue
     }
@@ -105,7 +105,7 @@ export async function getBlitzBalance(): Promise<BlitzBalance> {
   const [ledger, sales, feeBps] = await Promise.all([
     db.select().from(blitzLedger).orderBy(desc(blitzLedger.occurredAt), desc(blitzLedger.createdAt)),
     db
-      .select({ priceCents: orders.priceCents, status: orders.status, paidAt: orders.paidAt, createdAt: orders.createdAt })
+      .select({ priceCents: orders.priceCents, status: orders.status, paymentStatus: orders.paymentStatus, paidAt: orders.paidAt, createdAt: orders.createdAt })
       .from(orders)
       .innerJoin(leads, and(eq(orders.leadId, leads.id), eq(orders.transactionId, leads.blitzOrderId))),
     getSetting('blitzFeeBps'),
@@ -123,7 +123,7 @@ export async function getBlitzBalance(): Promise<BlitzBalance> {
   let salesSince = 0
   let feesSince = 0
   for (const s of sales) {
-    if (s.status === 'refunded' || s.status === 'chargeback') continue
+    if (s.paymentStatus === 'refunded' || s.paymentStatus === 'chargeback' || s.status === 'refunded' || s.status === 'chargeback') continue
     if (new Date(s.paidAt ?? s.createdAt).getTime() <= after) continue
     salesSince += s.priceCents
     feesSince += feeFor(s.priceCents, feeBps)

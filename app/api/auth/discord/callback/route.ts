@@ -113,6 +113,16 @@ export async function GET(req: Request): Promise<Response> {
     // not yet a rep/coach/owner, so create their coach now with the code they
     // chose. The unique index on promo_code is the final guard against a race.
     const joinRaw = jar.get(COACH_JOIN_COOKIE)?.value
+    // A paused or banned coach must not sign up again as a fresh coach.
+    const blocked = !token2
+      ? await db.query.coaches.findFirst({ where: eq(coaches.discordUserId, me.id), columns: { id: true, status: true } })
+      : null
+    if (blocked && blocked.status !== 'active') {
+      const r = NextResponse.redirect(`${baseUrl(req)}/coach/join?error=not_active`)
+      r.cookies.delete(COACH_JOIN_COOKIE)
+      r.cookies.delete('oauth_state')
+      return r
+    }
     if (!token2 && joinRaw) {
       try {
         const join = JSON.parse(joinRaw) as { name?: string; promoCode?: string }

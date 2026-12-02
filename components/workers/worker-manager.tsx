@@ -176,7 +176,7 @@ export function WorkerRowActions({
           <DialogHeader>
             <DialogTitle>Login code</DialogTitle>
             <DialogDescription>
-              Give this to the worker — shown once, stored only as a hash. They sign in with it at
+              Give this to the worker. It is shown once and stored only as a hash. They sign in with it at
               the login screen. Rotate to replace it.
             </DialogDescription>
           </DialogHeader>

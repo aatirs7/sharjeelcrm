@@ -280,7 +280,7 @@ export async function createCheckoutSession(input: {
       deal: `DEAL-${input.dealNumber}`,
       customer: (input.customerLabel ?? '').slice(0, 200),
     },
-    payment_intent_data: { description: `DEAL-${input.dealNumber} — ${input.productName}`.slice(0, 250) },
+    payment_intent_data: { description: `DEAL-${input.dealNumber}: ${input.productName}`.slice(0, 250) },
   })
   const res = await fetch(`${BASE}/checkout/sessions`, {
     method: 'POST',

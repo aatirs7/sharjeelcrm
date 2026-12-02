@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { and, eq, isNotNull, isNull, lt, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { leads, coaches } from '@/lib/db/schema'
 import { ingestTicketLead } from '@/lib/leads-ingest'
@@ -16,6 +16,7 @@ import {
   classifyTicketCategory,
   assignMemberRole,
   postTicketNotice,
+  snowflakeMs,
 } from '@/lib/discord'
 
 export const dynamic = 'force-dynamic'
@@ -42,16 +43,21 @@ async function handle(req: Request): Promise<NextResponse> {
     return NextResponse.json({ error: 'BOT_TOKEN / GUILD_ID not configured' }, { status: 500 })
   }
 
-  // Watermark: max numeric ticket channel id already ingested.
-  const [row] = await db
-    .select({ m: sql<string | null>`max(${leads.discordChannelId}::bigint)` })
-    .from(leads)
-    .where(sql`${leads.discordChannelId} ~ '^[0-9]+$'`)
-  const watermark = row?.m ? BigInt(row.m) : BigInt(0)
-
+  // Every open ticket channel the CRM doesn't know yet. (A "newer than the
+  // newest known channel" watermark skipped Ticket Tool tickets opened just
+  // before a panel ticket, and any channel where no buyer was found at first.)
+  // Only the last 14 days, so a channel that never gets a buyer isn't retried forever.
   const channels = await listTicketChannels(guildId)
+  const known = channels.length
+    ? await db
+        .select({ id: leads.discordChannelId })
+        .from(leads)
+        .where(inArray(leads.discordChannelId, channels.map((c) => c.id)))
+    : []
+  const knownIds = new Set(known.map((k) => k.id))
+  const ingestFloor = Date.now() - 14 * 86_400_000
   const fresh = channels
-    .filter((c) => BigInt(c.id) > watermark)
+    .filter((c) => !knownIds.has(c.id) && snowflakeMs(c.id) > ingestFloor)
     .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)) // oldest first
     .slice(0, MAX_PER_RUN)
 
@@ -151,12 +157,12 @@ async function handle(req: Request): Promise<NextResponse> {
     ticketsClosed,
     blitzRecorded,
     scanned: channels.length,
-    newSinceWatermark: fresh.length,
+    newTickets: fresh.length,
     leadsCreated: created,
     rolesAssigned,
     slaAlerts: stale.length,
     noBuyer,
-    capped: channels.filter((c) => BigInt(c.id) > watermark).length > MAX_PER_RUN,
+    capped: fresh.length >= MAX_PER_RUN,
   })
 }
 

@@ -83,7 +83,7 @@ export function CoachRowActions({
           <DialogHeader>
             <DialogTitle>Login code</DialogTitle>
             <DialogDescription>
-              Share this with the coach. It is shown once and cannot be read back — only its hash
+              Share this with the coach. It is shown once and cannot be read back, only its hash
               is stored. Rotate to replace it.
             </DialogDescription>
           </DialogHeader>

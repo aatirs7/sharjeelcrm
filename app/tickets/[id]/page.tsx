@@ -47,6 +47,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   ])
 
   const isWon = lead.status === 'completed'
+  // A deal whose sale is already recorded must not offer "record sale" again
+  // (it would ignore the price typed and close the deal undelivered).
+  const recordedOrder = await db.query.orders.findFirst({ where: eq(orders.leadId, lead.id), columns: { id: true } })
 
   // Saved chats from closed tickets (this deal's and the same buyer's others).
   // Admin only: a chat can contain the login that was delivered.
@@ -93,7 +96,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           </h1>
           <LeadStatusBadge status={lead.status} />
         </div>
-        {!isWon && (
+        {!isWon && !recordedOrder && (
           <ConvertToOrderDialog
             leadId={lead.id}
             coaches={coachList}
@@ -219,7 +222,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               <LeadStatusChanger leadId={lead.id} status={lead.status} />
               {isWon && (
                 <p className="text-xs text-muted-foreground">
-                  Lead is won — an order has been created.
+                  Sale completed. An order has been created.
                 </p>
               )}
             </div>

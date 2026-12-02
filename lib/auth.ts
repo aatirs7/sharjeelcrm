@@ -1,7 +1,7 @@
 import { cookies } from 'next/headers'
 import { eq } from 'drizzle-orm'
 import { db } from './db'
-import { reps, type Rep } from './db/schema'
+import { coaches, reps, type Rep } from './db/schema'
 import { PIN_COOKIE, parseSession, type Session } from './session'
 import { can, effectiveCan, isStaffRole, type Capability, type Role } from './permissions'
 import { getRoleOverrides } from './settings'
@@ -56,7 +56,10 @@ export async function hasCapability(cap: Capability): Promise<boolean> {
 /** The signed-in coach's id, or null when the session is not a coach. */
 export async function getCurrentCoachId(): Promise<string | null> {
   const s = await getSession()
-  return s?.role === 'coach' ? s.coachId : null
+  if (s?.role !== 'coach' || !s.coachId) return null
+  // A coach paused or banned after signing in loses access straight away.
+  const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, s.coachId), columns: { status: true } })
+  return coach?.status === 'active' ? s.coachId : null
 }
 
 /** The acting rep (owner -> local admin; other staff -> their rep row), else null. */

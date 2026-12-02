@@ -1,6 +1,6 @@
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm'
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm'
 import { db } from './db'
-import { leads, orders, opsItems } from './db/schema'
+import { leads, orders, opsItems, opsTicketScans } from './db/schema'
 import { getSetting } from './settings'
 import { crmBaseUrl } from './app-url'
 import { dget, dpost, postToChannel } from './discord'
@@ -99,7 +99,9 @@ async function deliverVouch(
  */
 export async function postDueVouchRequests(): Promise<{ posted: number; eligible: number }> {
   const now = new Date()
-  const floor = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000)
+  // Undelivered orders wait (up to 30 days) instead of being skipped for good.
+  const floor = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
+  const settled = new Date(now.getTime() - Number(process.env.VOUCH_DELAY_DAYS || '2') * 24 * 60 * 60 * 1000)
   const due = await db
     .select({
       orderId: orders.id,
@@ -108,12 +110,21 @@ export async function postDueVouchRequests(): Promise<{ posted: number; eligible
     })
     .from(orders)
     .innerJoin(leads, eq(orders.leadId, leads.id))
+    .leftJoin(opsTicketScans, eq(opsTicketScans.channelId, leads.discordChannelId))
     .where(
       and(
         isNotNull(orders.vouchDueAt),
         lte(orders.vouchDueAt, now),
         gt(orders.vouchDueAt, floor),
         isNull(orders.vouchPostedAt),
+        // Only buyers who paid and have had their account for a couple of days
+        // (marked delivered, or login details seen in the ticket). Nobody gets
+        // "how is the account treating you?" before it arrives, or after a refund.
+        eq(orders.paymentStatus, 'paid'),
+        or(
+          lte(orders.deliveredAt, settled),
+          lte(opsTicketScans.handoverAt, settled),
+        ),
       ),
     )
     .limit(25)
@@ -251,7 +262,7 @@ export async function postWeeklyLeaderboard(): Promise<boolean> {
   if (rows.length === 0) return false
   const medals = ['🥇', '🥈', '🥉']
   const body = rows
-    .map((r, i) => `${medals[i] ?? `**${i + 1}.**`} ${r.name} — ${r.weeklyBuyers} buyer${r.weeklyBuyers === 1 ? '' : 's'} (${r.tier})`)
+    .map((r, i) => `${medals[i] ?? `**${i + 1}.**`} ${r.name}: ${r.weeklyBuyers} buyer${r.weeklyBuyers === 1 ? '' : 's'} (${r.tier})`)
     .join('\n')
   return postToChannel(affiliateChannel(), {
     embeds: [

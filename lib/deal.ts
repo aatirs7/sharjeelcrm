@@ -38,12 +38,7 @@ export async function createOrderForLead(
   // One ticket is one sale. If it already has an order (Mark Paid then Mark
   // Completed, or a synced card charge), reuse it rather than double-count.
   const existingOrder = await db.query.orders.findFirst({ where: eq(orders.leadId, leadId) })
-  if (existingOrder) {
-    if (markCompleted && lead.status !== 'completed') {
-      await db.update(leads).set({ status: 'completed' }).where(eq(leads.id, leadId))
-    }
-    return existingOrder.id
-  }
+  if (existingOrder) return reuseOrder(existingOrder.id, lead, markCompleted)
 
   // Recognize repeat customers by stable Discord id first (§30), then username.
   let customer = lead.discordUserId
@@ -116,7 +111,16 @@ export async function createOrderForLead(
       status: 'paid',
       vouchDueAt,
     })
+    // Two payment paths racing (Blitz return page + webhook, Mark Paid + a card
+    // webhook) both get past the check above: the unique index on lead_id
+    // lets only one insert win, and the other reuses its order.
+    .onConflictDoNothing()
     .returning()
+  if (!order) {
+    const winner = await db.query.orders.findFirst({ where: eq(orders.leadId, leadId) })
+    if (!winner) throw new Error('Could not record the sale')
+    return reuseOrder(winner.id, lead, markCompleted)
+  }
 
   if (markCompleted) {
     await db.update(leads).set({ status: 'completed' }).where(eq(leads.id, leadId))
@@ -157,6 +161,25 @@ export async function createOrderForLead(
 }
 
 const DAY_MS = 86_400_000
+
+/**
+ * The sale is already recorded: finish anything a crash may have left undone
+ * (every step here is safe to repeat) and close the deal if asked.
+ */
+async function reuseOrder(orderId: string, lead: typeof leads.$inferSelect, markCompleted: boolean): Promise<string> {
+  if (markCompleted && lead.status !== 'completed') {
+    await db.update(leads).set({ status: 'completed' }).where(eq(leads.id, lead.id))
+  }
+  try {
+    const o = await db.query.orders.findFirst({ where: eq(orders.id, orderId), columns: { deliveryStatus: true } })
+    if (o && o.deliveryStatus !== 'delivered') await createDeliveryTaskForOrder(orderId)
+    await syncOrderCommission(orderId)
+    await recomputeOrderRollups(orderId)
+  } catch (err) {
+    console.error('[deal] follow-up on existing order failed', orderId, err)
+  }
+  return orderId
+}
 
 export type MarkDeliveredResult = { ok: true; already: boolean; deliveredAt: Date } | { ok: false; error: string }
 

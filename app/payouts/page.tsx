@@ -62,7 +62,7 @@ export default async function PayoutsPage() {
       {reviews.length > 0 && (
         <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm dark:border-rose-900 dark:bg-rose-950/40">
           <p className="font-medium text-rose-700 dark:text-rose-300">
-            {reviews.length} paid commission{reviews.length === 1 ? '' : 's'} reversed — needs review
+            {reviews.length} paid commission{reviews.length === 1 ? '' : 's'} reversed, needs review
           </p>
           <p className="mt-1 text-rose-600/90 dark:text-rose-300/80">
             These were already paid out, then the sale was refunded or disputed. Claw back manually:{' '}

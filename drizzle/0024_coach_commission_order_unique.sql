@@ -1,0 +1,2 @@
+ALTER TABLE "coaches" ADD COLUMN "commission_cents" integer;--> statement-breakpoint
+CREATE UNIQUE INDEX "orders_lead_id_unique" ON "orders" USING btree ("lead_id") WHERE "orders"."lead_id" is not null;
