@@ -1,3 +1,4 @@
+import { rememberBlitzCheckout } from '@/lib/blitz-payments'
 import { NextResponse } from 'next/server'
 import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -119,7 +120,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     // Blitz's status check (webhook + hourly sweep), never from the redirect.
     try {
       const bz = await createBlitzCheckout({ leadId: lead.id, amountCents: price, returnUrl })
-      await db.update(leads).set({ blitzOrderId: bz.orderId, blitzAmountCents: price }).where(eq(leads.id, lead.id))
+      await rememberBlitzCheckout(lead.id, bz.orderId, price)
       url = bz.url
       automatic = true
     } catch (e) {

@@ -27,28 +27,51 @@ export type BlitzConfirm =
 // Cancelled is included: a buyer can still pay after an idle ticket was closed.
 const OPEN_STATUSES = ['new_lead', 'contacted', 'product_selected', 'waiting_payment', 'cancelled'] as const
 
+/**
+ * Store a new Blitz checkout on a ticket. The one it replaces is kept (with its
+ * amount) so a buyer who pays the older link is still recognised.
+ */
+export async function rememberBlitzCheckout(leadId: string, orderId: string, amountCents: number): Promise<void> {
+  const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId), columns: { blitzOrderId: true, blitzAmountCents: true, blitzPriorCheckouts: true } })
+  const prior = [...(lead?.blitzPriorCheckouts ?? [])]
+  if (lead?.blitzOrderId && lead.blitzAmountCents && lead.blitzOrderId !== orderId && !prior.some((p) => p.id === lead.blitzOrderId)) {
+    prior.push({ id: lead.blitzOrderId, amountCents: lead.blitzAmountCents })
+  }
+  await db.update(leads).set({ blitzOrderId: orderId, blitzAmountCents: amountCents, blitzPriorCheckouts: prior.slice(-5) }).where(eq(leads.id, leadId))
+}
+
+/** One checkout: paid, at exactly the amount asked for, not yet recorded. */
+async function confirmOne(leadId: string, orderId: string, amountCents: number): Promise<BlitzConfirm> {
+  if (await alreadyRecorded(orderId)) return { kind: 'already', paymentId: orderId }
+  const s = await getBlitzOrderStatus(orderId)
+  if (s.status !== 'PAID') return { kind: 'unpaid', status: s.status || 'unknown' }
+  if (s.amountMinorUnits !== amountCents || (s.currency && s.currency !== 'USD')) {
+    return { kind: 'amount_mismatch', expected: amountCents, got: s.amountMinorUnits }
+  }
+  // recordForLead only reads id + amount; give it the Blitz order in that shape.
+  const payment = {
+    id: orderId,
+    status: 'COMPLETED',
+    amount_money: { amount: amountCents, currency: 'USD' },
+    created_at: new Date().toISOString(),
+  } as SquarePayment
+  return recordForLead(leadId, payment)
+}
+
 export async function confirmBlitzForLead(leadId: string): Promise<BlitzConfirm> {
   const lead = await db.query.leads.findFirst({
     where: eq(leads.id, leadId),
-    columns: { id: true, blitzOrderId: true, blitzAmountCents: true },
+    columns: { id: true, blitzOrderId: true, blitzAmountCents: true, blitzPriorCheckouts: true },
   })
   if (!lead?.blitzOrderId || !lead.blitzAmountCents) return { kind: 'no_checkout' }
-  if (await alreadyRecorded(lead.blitzOrderId)) return { kind: 'already', paymentId: lead.blitzOrderId }
-
-  const s = await getBlitzOrderStatus(lead.blitzOrderId)
-  if (s.status !== 'PAID') return { kind: 'unpaid', status: s.status || 'unknown' }
-  if (s.amountMinorUnits !== lead.blitzAmountCents || (s.currency && s.currency !== 'USD')) {
-    return { kind: 'amount_mismatch', expected: lead.blitzAmountCents, got: s.amountMinorUnits }
+  const current = await confirmOne(lead.id, lead.blitzOrderId, lead.blitzAmountCents)
+  if (current.kind !== 'unpaid') return current
+  // The latest link isn't paid: the buyer may have used an earlier one.
+  for (const p of [...(lead.blitzPriorCheckouts ?? [])].reverse()) {
+    const r = await confirmOne(lead.id, p.id, p.amountCents)
+    if (r.kind !== 'unpaid') return r
   }
-
-  // recordForLead only reads id + amount; give it the Blitz order in that shape.
-  const payment = {
-    id: lead.blitzOrderId,
-    status: 'COMPLETED',
-    amount_money: { amount: lead.blitzAmountCents, currency: 'USD' },
-    created_at: new Date().toISOString(),
-  } as SquarePayment
-  return recordForLead(lead.id, payment)
+  return current
 }
 
 export interface BlitzSweep {

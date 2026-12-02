@@ -60,7 +60,7 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
   let promoCodeUsed: string | null = null
   if (referralCode) {
     const coach = await db.query.coaches.findFirst({
-      where: and(eq(coaches.promoCode, referralCode), isNotNull(coaches.promoCode)),
+      where: and(sql`lower(${coaches.promoCode}) = lower(${referralCode.trim()})`, isNotNull(coaches.promoCode)),
     })
     if (coach) {
       source = 'affiliate'

@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server'
+import { rememberBlitzCheckout } from '@/lib/blitz-payments'
+import { NextResponse, after } from 'next/server'
 import crypto from 'node:crypto'
 import { cryptoAutoEnabled } from '@/lib/crypto/assets'
 import { cancelOpenQuotes, createQuotes, quoteMessage } from '@/lib/crypto/quotes'
@@ -201,6 +202,34 @@ export async function POST(req: Request): Promise<NextResponse> {
     return NextResponse.json({ type: PONG })
   }
 
+  // Discord gives up after 3 seconds. If the work isn't done by ~2.3s, tell
+  // Discord we're on it (a deferred reply), finish in the background, then
+  // fill in the real reply. Fast clicks behave exactly as before.
+  const work = handleInteraction(interaction)
+  const quick = await Promise.race([work, new Promise<null>((r) => setTimeout(() => r(null), 2300))])
+  if (quick) return quick
+  const editsMessage = String(interaction.data?.custom_id ?? '').startsWith('tag:')
+  after(async () => {
+    try {
+      const body = (await (await work).json()) as { data?: Record<string, unknown> }
+      const { flags: _flags, ...data } = body.data ?? {}
+      void _flags
+      const res = await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      })
+      if (!res.ok) console.error('[interactions] follow-up failed', res.status, await res.text())
+    } catch (e) {
+      console.error('[interactions] deferred handling failed', e)
+    }
+  })
+  // 6: "updating the message" (tag panel); 5: a private "thinking..." reply.
+  return NextResponse.json(editsMessage ? { type: 6 } : { type: 5, data: { flags: EPHEMERAL } })
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleInteraction(interaction: any): Promise<NextResponse> {
   if (interaction.type === MESSAGE_COMPONENT) {
     const customId: string = interaction.data?.custom_id ?? ''
 
@@ -366,7 +395,7 @@ export async function POST(req: Request): Promise<NextResponse> {
               amountCents: price,
               returnUrl: `${crmBaseUrl()}/api/blitz/return/${lead.id}`,
             })
-            await db.update(leads).set({ blitzOrderId: bz.orderId, blitzAmountCents: price }).where(eq(leads.id, lead.id))
+            await rememberBlitzCheckout(lead.id, bz.orderId, price)
             url = bz.url
             automatic = true
           } catch (e) {

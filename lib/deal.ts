@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db } from './db'
 import { leads, customers, orders, coaches, tasks, opsItems, opsEvents, paymentMethod as paymentMethodEnum } from './db/schema'
 import { computeOrderMoney, commissionForSale, formatCents } from './money'
@@ -68,7 +68,8 @@ export async function createOrderForLead(
 
   let coachId = input.coachId || lead.sourceCoachId || null
   if (!coachId && lead.referralCode) {
-    const byCode = await db.query.coaches.findFirst({ where: eq(coaches.promoCode, lead.referralCode) })
+    const code = lead.referralCode.trim()
+    const byCode = await db.query.coaches.findFirst({ where: sql`lower(${coaches.promoCode}) = lower(${code})` })
     if (byCode) coachId = byCode.id
   }
   let coach: typeof coaches.$inferSelect | undefined

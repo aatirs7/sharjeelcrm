@@ -190,6 +190,13 @@
       "when": 1796173734919,
       "tag": "0026_partner_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796178956433,
+      "tag": "0027_blitz_prior_checkouts",
+      "breakpoints": true
     }
   ]
 }

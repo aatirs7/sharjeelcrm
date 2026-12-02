@@ -190,7 +190,8 @@ export async function getRefundSignals(): Promise<{
   try {
     const charges = await allOf<StripeCharge>(k, '/charges')
     const signals: RefundSignal[] = charges
-      .filter((c) => c.disputed || c.refunded || c.amount_refunded > 0)
+      // A partial refund (a discount given back) leaves the sale, and its commission, standing.
+      .filter((c) => c.disputed || c.refunded || c.amount_refunded >= c.amount)
       .map((c) => ({
         chargeId: c.id,
         email: c.billing_details?.email ?? null,

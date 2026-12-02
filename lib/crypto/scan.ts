@@ -79,12 +79,25 @@ export async function handleIncoming(p: Incoming, rates: Partial<Record<Asset, n
       and(
         eq(cryptoQuotes.asset, p.asset),
         eq(cryptoQuotes.amountUnits, units),
-        inArray(cryptoQuotes.status, ['open', 'expired']),
+        // 'replaced': the buyer paid an amount we had just re-issued. Only recent ones.
+        sql`(${cryptoQuotes.status} in ('open', 'expired') or (${cryptoQuotes.status} = 'replaced' and ${cryptoQuotes.createdAt} > ${new Date(p.at.getTime() - 26 * 3_600_000)}))`,
         lte(cryptoQuotes.createdAt, new Date(p.at.getTime() + CLOCK_SLACK_MS))
       )
     )
-    .orderBy(sql`case when ${cryptoQuotes.status} = 'open' then 0 else 1 end`, asc(cryptoQuotes.createdAt))
+    .orderBy(sql`case ${cryptoQuotes.status} when 'open' then 0 when 'expired' then 1 else 2 end`, asc(cryptoQuotes.createdAt))
   const quote = candidates[0]
+
+  // The same exact amount on two different deals: never guess which one.
+  if (quote && new Set(candidates.map((c) => c.leadId)).size > 1) {
+    await setPayment('unmatched')
+    const deals = await db.select({ n: leads.dealNumber }).from(leads).where(inArray(leads.id, [...new Set(candidates.map((c) => c.leadId))]))
+    await postAdminNotify(
+      '🪙 Crypto received, matches more than one order',
+      [`Amount: ${amountText}`, `Transaction: ${link}`, `It matches the amount quoted on ${deals.map((d) => `DEAL-${d.n}`).join(' and ')}, so nothing was recorded.`, 'Check which buyer sent it and press Mark Paid in their ticket.'],
+      0xf59e0b
+    )
+    return 'unmatched'
+  }
 
   if (!quote) {
     await setPayment('unmatched')
@@ -124,7 +137,7 @@ export async function handleIncoming(p: Incoming, rates: Partial<Record<Asset, n
   const won = await db
     .update(cryptoQuotes)
     .set({ status: 'paid', paidTx: p.txHash, paidAt: p.at })
-    .where(and(eq(cryptoQuotes.id, quote.id), inArray(cryptoQuotes.status, ['open', 'expired'])))
+    .where(and(eq(cryptoQuotes.id, quote.id), inArray(cryptoQuotes.status, ['open', 'expired', 'replaced'])))
     .returning({ id: cryptoQuotes.id })
   if (!won.length || !lead) {
     await setPayment('duplicate', { quoteId: quote.id, leadId: quote.leadId })

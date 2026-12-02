@@ -1236,4 +1236,5 @@ export const RU: Record<string, string> = {
   "Money": "Финансы",
   "Signed in as {name}": "Вы вошли как {name}",
   "Below: {range}": "Ниже: {range}",
+  "{n} more already sent the login: mark delivered on Operations": "Ещё {n}: логин уже отправлен, отметьте выдачу в «Операциях»",
 }

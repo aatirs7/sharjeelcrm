@@ -12,11 +12,15 @@ export interface QuotedWallet {
   amount: string | null // exact amount to send; null when this coin can't be auto-confirmed
 }
 
-/** Cancel a deal's open quotes (re-quote, or the deal got paid another way). */
-export async function cancelOpenQuotes(leadId: string): Promise<void> {
+/**
+ * Close a deal's open quotes. 'replaced' when new amounts are being issued (a
+ * buyer may still pay an old amount, and that still counts); 'cancelled' when
+ * the deal got paid another way.
+ */
+export async function cancelOpenQuotes(leadId: string, as: 'cancelled' | 'replaced' = 'cancelled'): Promise<void> {
   await db
     .update(cryptoQuotes)
-    .set({ status: 'cancelled' })
+    .set({ status: as })
     .where(and(eq(cryptoQuotes.leadId, leadId), inArray(cryptoQuotes.status, ['open', 'expired'])))
 }
 
@@ -31,7 +35,7 @@ export async function createQuotes(
   priceCents: number,
   wallets: CryptoAddress[]
 ): Promise<QuotedWallet[]> {
-  await cancelOpenQuotes(leadId)
+  await cancelOpenQuotes(leadId, 'replaced')
   const needed = [...new Set(wallets.map((w) => assetFor(w.coin)).filter((a): a is Asset => !!a))]
   const rates = needed.some((a) => ASSETS[a].volatile) ? await getRates() : {}
 

@@ -132,7 +132,7 @@ export default async function DashboardPage({
         <MetricCard
           label={t('Overdue tasks')}
           value={m.overdueTasks}
-          sub={m.overdueTasks ? t('needs attention') : t('all clear')}
+          sub={m.overdueLoginSent ? t('{n} more already sent the login: mark delivered on Operations', { n: m.overdueLoginSent }) : m.overdueTasks ? t('needs attention') : t('all clear')}
         />
       </div>
       </div>

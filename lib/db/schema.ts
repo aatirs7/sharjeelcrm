@@ -272,6 +272,9 @@ export const leads = pgTable('leads', {
   // exactly this amount (see lib/blitz-payments.ts).
   blitzOrderId: text('blitz_order_id'),
   blitzAmountCents: integer('blitz_amount_cents'),
+  // Earlier Blitz checkouts on this ticket (a new link replaced them). A buyer
+  // can still pay an old link, so these are checked too. Newest last, max 5.
+  blitzPriorCheckouts: jsonb('blitz_prior_checkouts').$type<{ id: string; amountCents: number }[]>().notNull().default([]),
   firstResponseAt: timestamp('first_response_at', { withTimezone: true }), // SLA tracking §36
   slaAlerted: boolean('sla_alerted').notNull().default(false),
   status: leadStatus('status').notNull().default('new_lead'),
@@ -717,7 +720,7 @@ export const cryptoQuotes = pgTable(
     usdCents: integer('usd_cents').notNull(), // what this quote is worth; recorded as the sale
     tagCents: integer('tag_cents').notNull(), // taken off the price to make the amount unique
     rateUsd: text('rate_usd'), // coin price used (null for USDT)
-    status: text('status').notNull().default('open'), // open | expired | paid | cancelled
+    status: text('status').notNull().default('open'), // open | expired | paid | cancelled | replaced
     expiresAt: timestamp('expires_at', { withTimezone: true }), // null = no price risk (USDT)
     paidTx: text('paid_tx'),
     paidAt: timestamp('paid_at', { withTimezone: true }),

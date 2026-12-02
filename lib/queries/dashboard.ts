@@ -1,7 +1,7 @@
 import { nyStartOf } from '../dates'
-import { and, eq, isNull, lt, sql } from 'drizzle-orm'
+import { isNull, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { orders, leads, issues, tasks } from '../db/schema'
+import { orders, leads, issues } from '../db/schema'
 import { warrantyState } from '../warranty'
 
 export type Period = 'week' | 'month'
@@ -51,6 +51,7 @@ export interface DashboardMetrics {
   expiringWarranties: number
   openIssues: number
   overdueTasks: number
+  overdueLoginSent: number // delivery reminders where the login was already sent in the ticket
 }
 
 function rangeFor(period: Period): { start: Date; label: string } {
@@ -71,10 +72,15 @@ export async function getDashboardMetrics(period: Period): Promise<DashboardMetr
     db.select().from(orders),
     db.select().from(leads),
     db.select({ n: sql<number>`count(*)::int` }).from(issues).where(isNull(issues.resolvedAt)),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(tasks)
-      .where(and(eq(tasks.status, 'open'), lt(tasks.dueAt, now))),
+    // A delivery reminder whose ticket already shows the login being sent is
+    // paperwork (mark it delivered on Operations), not real overdue work.
+    db.execute(sql`select count(*)::int as n,
+        count(*) filter (where t.type = 'delivery' and s.handover_at is not null)::int as sent
+      from tasks t
+      left join orders o on o.id = t.order_id
+      left join leads l on l.id = o.lead_id
+      left join ops_ticket_scans s on s.channel_id = l.discord_channel_id
+      where t.status = 'open' and t.due_at < ${now}`).then((r) => r.rows as { n: number; sent: number }[]),
   ])
 
   // Range-based order metrics (bucketed by paidAt for revenue-linked figures).
@@ -147,6 +153,7 @@ export async function getDashboardMetrics(period: Period): Promise<DashboardMetr
     activeWarranties,
     expiringWarranties,
     openIssues: openIssuesRow[0]?.n ?? 0,
-    overdueTasks: overdueTasksRow[0]?.n ?? 0,
+    overdueTasks: (overdueTasksRow[0]?.n ?? 0) - (overdueTasksRow[0]?.sent ?? 0),
+    overdueLoginSent: overdueTasksRow[0]?.sent ?? 0,
   }
 }

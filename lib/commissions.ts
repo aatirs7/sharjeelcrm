@@ -59,6 +59,19 @@ export async function syncOrderCommission(orderId: string): Promise<void> {
   const earner = await db.query.coaches.findFirst({ where: eq(coaches.id, order.sourceCoachId!) })
   if (!existing && earner && earner.status !== 'active') return
 
+  // A coach buying with their own code earns nothing on it (same Discord account).
+  const buyerLead = order.leadId ? await db.query.leads.findFirst({ where: eq(leads.id, order.leadId) }) : null
+  if (earner?.discordUserId && buyerLead?.discordUserId && buyerLead.discordUserId === earner.discordUserId) {
+    if (existing && existing.status === 'pending') {
+      await db
+        .update(commissions)
+        .set({ status: 'cancelled', cancelledAt: new Date(), cancelReason: 'self_referral' })
+        .where(and(eq(commissions.id, existing.id), eq(commissions.status, 'pending')))
+      await recomputeCoachRollups(existing.coachId)
+    }
+    return
+  }
+
   const eligibleAt = new Date((order.paidAt ? new Date(order.paidAt).getTime() : Date.now()) + 7 * DAY)
   if (!existing) {
     // Repeat-customer rule (spec §30): under 'first_only', a coach earns only on

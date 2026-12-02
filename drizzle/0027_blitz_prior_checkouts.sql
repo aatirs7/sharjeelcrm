@@ -1,0 +1,1 @@
+ALTER TABLE "leads" ADD COLUMN "blitz_prior_checkouts" jsonb DEFAULT '[]'::jsonb NOT NULL;
