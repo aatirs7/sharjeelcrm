@@ -18,8 +18,8 @@ type Step = {
   body: string
   href?: string
   cta?: string
-  /** Only shown when the AI features are switched on for this user. */
-  ai?: boolean
+  /** Only shown when that AI feature is switched on for this user. */
+  ai?: 'chat' | 'drafts'
 }
 
 const STEPS: Step[] = [
@@ -41,7 +41,7 @@ const STEPS: Step[] = [
   {
     icon: Radar,
     title: 'Operations',
-    body: 'One page for the day: customers waiting for a reply, paid orders not delivered yet, refund and replacement requests, and anything that needs a manager. It checks your Discord tickets every 5 minutes.',
+    body: 'One page for the day: customers waiting for a reply, paid orders not delivered yet, refunds and chargebacks, and anything that needs a manager. It checks your Discord tickets every 5 minutes.',
     href: '/operations',
     cta: 'Open Operations',
   },
@@ -51,7 +51,7 @@ const STEPS: Step[] = [
     body: 'For each waiting customer the AI writes a reply using your rules from Settings. Nothing is sent until someone presses Approve & Send. You can edit, regenerate or escalate.',
     href: '/operations',
     cta: 'Open Operations',
-    ai: true,
+    ai: 'drafts',
   },
   {
     icon: Search,
@@ -64,7 +64,7 @@ const STEPS: Step[] = [
     icon: MessageCircle,
     title: 'Ask questions in plain words',
     body: 'Press the chat button in the bottom corner on any page and ask, for example: how many sales this week, who is waiting for a reply, how much do I owe coaches. Answers come from your real data, in Russian or English.',
-    ai: true,
+    ai: 'chat',
   },
   {
     icon: Handshake,
@@ -76,14 +76,14 @@ const STEPS: Step[] = [
   {
     icon: Video,
     title: 'Videos and monthly rewards',
-    body: 'Partners send links to the videos they post. Your team approves or rejects them, duplicates are caught automatically, and partners who hit their monthly target show up for a reward.',
+    body: 'Track the videos each partner posts against their monthly target. Your team approves or rejects each link, duplicates are caught automatically, and partners who hit their target show up for a reward.',
     href: '/partners',
     cta: 'Open Partner Hub',
   },
 ]
 
-export function WhatsNew({ role = 'admin', aiOn = false }: { role?: string; aiOn?: boolean }) {
-  const steps = STEPS.filter((s) => !s.ai || aiOn)
+export function WhatsNew({ role = 'admin', chatOn = false, draftsOn = false }: { role?: string; chatOn?: boolean; draftsOn?: boolean }) {
+  const steps = STEPS.filter((s) => !s.ai || (s.ai === 'chat' ? chatOn : draftsOn))
   const pathname = usePathname()
   const t = useT()
   const [open, setOpen] = useState(false)

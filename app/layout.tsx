@@ -11,7 +11,7 @@ import { effectiveCaps, isStaffRole } from "@/lib/permissions";
 import { AssistantWidget } from "@/components/assistant/assistant-widget";
 import { LangProvider } from "@/lib/i18n/client";
 import { getLang } from "@/lib/i18n/server";
-import { assistantAvailable, assistantVisible } from "@/lib/ops/assistant-access";
+import { assistantAvailable, assistantVisible, opsAiAvailable } from "@/lib/ops/assistant-access";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -67,7 +67,7 @@ export default async function RootLayout({
           <LangProvider lang={lang}>
           <PwaRegistrar />
           <AppNav role={role} allowed={allowed} />
-          <WhatsNew role={role} aiOn={!!session && isStaffRole(session.role) && (await assistantAvailable())} />
+          <WhatsNew role={role} chatOn={!!session && isStaffRole(session.role) && (await assistantAvailable())} draftsOn={!!session && isStaffRole(session.role) && (await opsAiAvailable())} />
           <main className="flex-1 w-full max-w-[76rem] mx-auto px-5 py-8 md:py-10 space-y-8">
             {children}
           </main>
