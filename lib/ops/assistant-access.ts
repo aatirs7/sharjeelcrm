@@ -6,14 +6,12 @@ const PREVIEW_REP = 'admin_aatir'
 
 /**
  * Whether this person gets the CRM assistant (chat button and AI answers on
- * Ask). It needs a Claude key, and until ASSISTANT_ENABLED=true it is shown
- * only to the developer's login, so it can be tested before the shop sees it.
+ * Ask). On for every staff login whenever a Claude key is set. Setting
+ * ASSISTANT_ENABLED=false turns it off for everyone but the developer.
  */
 export async function assistantAvailable(): Promise<boolean> {
   if (!(await aiConfigured())) return false
-  if (process.env.ASSISTANT_ENABLED === 'true') return true
-  const s = await getSession()
-  return s?.repId === PREVIEW_REP
+  return assistantVisible()
 }
 
 /**
@@ -34,7 +32,7 @@ export async function opsAiAvailable(): Promise<boolean> {
 
 /** Whether the assistant should appear at all for this person (key or not). */
 export async function assistantVisible(): Promise<boolean> {
-  if (process.env.ASSISTANT_ENABLED === 'true') return true
+  if (process.env.ASSISTANT_ENABLED !== 'false') return true
   const s = await getSession()
   return s?.repId === PREVIEW_REP
 }
