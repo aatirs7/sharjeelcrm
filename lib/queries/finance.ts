@@ -1,3 +1,4 @@
+import { nyStartOf } from '../dates'
 import { db } from '../db'
 import { orders, coaches } from '../db/schema'
 
@@ -50,7 +51,7 @@ export async function getFinanceStats(since?: Date | null): Promise<FinanceStats
   const sum = <T>(arr: T[], f: (o: T) => number) => arr.reduce((s, o) => s + f(o), 0)
 
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const monthStart = nyStartOf('month', now)
   const paidThisMonth = paid.filter((o) => o.paidAt && new Date(o.paidAt) >= monthStart)
 
   const byMethodMap = new Map<string, number>()

@@ -1,3 +1,4 @@
+import { nyStartOf } from '../dates'
 import { db } from '../db'
 import { coaches, commissions } from '../db/schema'
 
@@ -12,10 +13,7 @@ export interface LeaderboardRow {
 }
 
 function weekStart(now: Date): number {
-  const d = new Date(now)
-  d.setHours(0, 0, 0, 0)
-  d.setDate(d.getDate() - ((now.getDay() + 6) % 7)) // Monday
-  return d.getTime()
+  return nyStartOf('week', now).getTime()
 }
 
 /**
@@ -26,7 +24,7 @@ function weekStart(now: Date): number {
 export async function getLeaderboard(): Promise<LeaderboardRow[]> {
   const now = new Date()
   const wStart = weekStart(now)
-  const mStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  const mStart = nyStartOf('month', now).getTime()
 
   const [coachRows, ledger] = await Promise.all([
     db.select().from(coaches),

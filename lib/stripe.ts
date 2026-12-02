@@ -1,6 +1,7 @@
 // Live Stripe stats + Checkout via the REST API (no SDK dependency).
 // Needs a SECRET or RESTRICTED key (sk_... / rk_...). A publishable key
 // (pk_...) cannot read account data and is treated as "not configured".
+import { nyStartOf } from './dates'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const BASE = 'https://api.stripe.com/v1'
@@ -109,11 +110,8 @@ export async function getStripeStats(): Promise<StripeStats> {
 
     const succeeded = charges.filter((c) => c.status === 'succeeded' && c.paid)
     const now = new Date()
-    const monthStart = Math.floor(new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000)
-    const weekAnchor = new Date(now)
-    weekAnchor.setHours(0, 0, 0, 0)
-    weekAnchor.setDate(weekAnchor.getDate() - ((now.getDay() + 6) % 7)) // Monday
-    const weekStart = Math.floor(weekAnchor.getTime() / 1000)
+    const monthStart = Math.floor(nyStartOf('month', now).getTime() / 1000)
+    const weekStart = Math.floor(nyStartOf('week', now).getTime() / 1000)
     const dayAgo30 = Math.floor(Date.now() / 1000) - 30 * 86400
 
     const net = (c: StripeCharge) => c.amount - c.amount_refunded

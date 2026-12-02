@@ -1,3 +1,4 @@
+import { nyStartOf } from '../dates'
 import { and, eq, isNull, lt, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { orders, leads, issues, tasks } from '../db/schema'
@@ -15,8 +16,7 @@ export interface TodaySnapshot {
 
 /** "Today" figures for the dashboard (spec §20). */
 export async function getTodaySnapshot(): Promise<TodaySnapshot> {
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
+  const start = nyStartOf('day')
   const now = new Date()
   const [allOrders, allLeads] = await Promise.all([db.select().from(orders), db.select().from(leads)])
   const paidToday = allOrders.filter((o) => o.paymentStatus === 'paid' && o.paidAt && new Date(o.paidAt) >= start)
@@ -55,14 +55,8 @@ export interface DashboardMetrics {
 
 function rangeFor(period: Period): { start: Date; label: string } {
   const now = new Date()
-  if (period === 'week') {
-    const d = new Date(now)
-    const dow = (d.getDay() + 6) % 7 // Monday = 0
-    d.setHours(0, 0, 0, 0)
-    d.setDate(d.getDate() - dow)
-    return { start: d, label: 'This week' }
-  }
-  const start = new Date(now.getFullYear(), now.getMonth(), 1)
+  if (period === 'week') return { start: nyStartOf('week', now), label: 'This week' }
+  const start = nyStartOf('month', now)
   return { start, label: 'This month' }
 }
 

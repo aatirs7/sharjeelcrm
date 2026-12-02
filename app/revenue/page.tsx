@@ -1,3 +1,4 @@
+import { nyStartOf } from '@/lib/dates'
 import Link from 'next/link'
 import { and, eq, gte, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -48,13 +49,8 @@ const PERIOD_OPTIONS = [
 function windowStart(period: Period): Date | null {
   if (period === 'all') return null
   const now = new Date()
-  if (period === 'week') {
-    const d = new Date(now)
-    d.setHours(0, 0, 0, 0)
-    d.setDate(d.getDate() - ((d.getDay() + 6) % 7)) // Monday = 0
-    return d
-  }
-  return new Date(now.getFullYear(), now.getMonth(), 1)
+  if (period === 'week') return nyStartOf('week', now)
+  return nyStartOf('month', now)
 }
 
 // Translated at render; the Russian reads as "за ..." so it fits every sentence below.

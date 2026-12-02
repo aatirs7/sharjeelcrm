@@ -1,3 +1,4 @@
+import { nyStartOf } from './dates'
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from './db'
 import { commissions, orders, leads, coaches, leaderboardMonths } from './db/schema'
@@ -235,7 +236,7 @@ export async function sweepCommissions(): Promise<{
  */
 export async function assignMonthlyTiers(): Promise<number> {
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  const monthStart = nyStartOf('month', now).getTime()
 
   const [coachRows, ledger] = await Promise.all([
     db.select().from(coaches),
@@ -272,7 +273,8 @@ const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
  */
 export async function finalizePreviousMonth(): Promise<string | null> {
   const now = new Date()
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const thisMonth = nyStartOf('month', now)
+  const prev = nyStartOf('month', new Date(thisMonth.getTime() - 1))
   const key = monthKey(prev)
 
   const existing = await db.query.leaderboardMonths.findFirst({
@@ -281,7 +283,7 @@ export async function finalizePreviousMonth(): Promise<string | null> {
   if (existing) return null
 
   const start = prev.getTime()
-  const end = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
+  const end = thisMonth.getTime()
   const [coachRows, ledger] = await Promise.all([
     db.select().from(coaches),
     db.select().from(commissions),

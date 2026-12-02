@@ -1,3 +1,4 @@
+import { nyStartOf } from '../dates'
 import { and, desc, eq, isNotNull } from 'drizzle-orm'
 import { db } from '../db'
 import { blitzLedger, leads, orders } from '../db/schema'
@@ -34,8 +35,7 @@ export async function getBlitzTotals(): Promise<BlitzTotals> {
       .where(and(isNotNull(leads.blitzOrderId), eq(leads.status, 'waiting_payment'))),
   ])
 
-  const start = new Date()
-  start.setHours(0, 0, 0, 0)
+  const start = nyStartOf('day')
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
   const out: BlitzTotals = {
     collectedCents: 0,

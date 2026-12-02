@@ -1,3 +1,4 @@
+import { nyStartOf } from '@/lib/dates'
 import { redirect } from 'next/navigation'
 import { and, eq, gte } from 'drizzle-orm'
 import { db } from '@/lib/db'
@@ -19,7 +20,7 @@ export default async function MyPerformancePage() {
   if (!rep) redirect('/login')
 
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const monthStart = nyStartOf('month', now)
 
   const myLeads = await db.select().from(leads).where(eq(leads.assignedRepId, rep.id))
   const completed = myLeads.filter((l) => l.status === 'completed')
