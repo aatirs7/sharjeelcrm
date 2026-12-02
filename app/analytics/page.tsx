@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { titleCase } from '@/lib/labels'
 import { getT } from '@/lib/i18n/server'
 import type { TFn } from '@/lib/i18n/core'
+import { MoneyTabs } from '@/components/money-tabs'
 
 export const dynamic = 'force-dynamic'
 
@@ -72,6 +73,7 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
+      <MoneyTabs current="/analytics" />
       <PageHeader marker={t('analytics')} title={t('Analytics')} meta={t('Performance breakdowns')} />
 
       <div className="grid gap-3 sm:grid-cols-3">

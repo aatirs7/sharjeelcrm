@@ -32,6 +32,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { fmtDateTime } from '@/lib/dates'
 import { getLang } from '@/lib/i18n/server'
 import { makeT } from '@/lib/i18n/core'
+import { MoneyTabs } from '@/components/money-tabs'
 
 export const dynamic = 'force-dynamic'
 
@@ -204,6 +205,7 @@ export default async function RevenuePage({
 
   return (
     <div className="space-y-10">
+      <MoneyTabs current="/revenue" />
       <PageHeader
         marker={t('revenue')}
         title={t('Revenue')}

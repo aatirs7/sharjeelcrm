@@ -92,6 +92,11 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
       entries.push(<NavLink key="partners" item={hub} label={t("Partner Hub")} active={current} />);
       continue;
     }
+    // Money: one tab; revenue, analytics and payouts are toggles on that page.
+    if (m.group === "money") {
+      entries.push(<NavLink key="money" item={items[0]} label={t("Money")} active={current} />);
+      continue;
+    }
     entries.push(
       <DropdownMenu key={m.group}>
         <DropdownMenuTrigger

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/table'
 import { PageHeader, SectionLabel } from '@/components/page-header'
 import { PayCoachDialog } from '@/components/payouts/pay-coach-dialog'
+import { MoneyTabs } from '@/components/money-tabs'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,6 +56,7 @@ export default async function PayoutsPage() {
 
   return (
     <div className="space-y-8">
+      <MoneyTabs current="/payouts" />
       <PageHeader
         marker={t('payouts')}
         title={t('Payouts')}
