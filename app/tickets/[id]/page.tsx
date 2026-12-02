@@ -16,12 +16,16 @@ import { LeadNotes } from '@/components/leads/lead-notes'
 import { LeadEmail } from '@/components/leads/lead-email'
 import { ConvertToOrderDialog } from '@/components/leads/convert-to-order-dialog'
 import { ClaimButton } from '@/components/workers/claim-button'
+import { PageHeader } from '@/components/page-header'
+import { fmtDate, fmtDateTime } from '@/lib/dates'
+
+const NONE = <span className="text-muted-foreground/60">None</span>
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="text-right">{value ?? '—'}</span>
+      <span className="text-right">{value ?? NONE}</span>
     </div>
   )
 }
@@ -80,32 +84,28 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col items-center gap-3 border-b border-border/60 pb-6 text-center">
-        <Link
-          href="/tickets"
-          className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
-        >
-          ← tickets
-        </Link>
-        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted-foreground">
-          DEAL-{lead.dealNumber}
-        </p>
-        <div className="flex items-center gap-3">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">
-            {lead.discordUsername}
-          </h1>
-          <LeadStatusBadge status={lead.status} />
-        </div>
-        {!isWon && !recordedOrder && (
-          <ConvertToOrderDialog
-            leadId={lead.id}
-            coaches={coachList}
-            defaultPackage={lead.interest ?? ''}
-            defaultPriceDollars={lead.budgetCents != null ? (lead.budgetCents / 100).toString() : ''}
-            defaultMethod={lead.paymentMethod}
-          />
-        )}
-      </div>
+      <PageHeader
+        back={{ href: '/tickets', label: 'Tickets' }}
+        marker={`DEAL-${lead.dealNumber}`}
+        title={lead.discordUsername}
+        meta={
+          <span className="inline-flex items-center gap-2">
+            <LeadStatusBadge status={lead.status} />
+            <span>Opened {fmtDate(lead.createdAt)}</span>
+          </span>
+        }
+        action={
+          !isWon && !recordedOrder ? (
+            <ConvertToOrderDialog
+              leadId={lead.id}
+              coaches={coachList}
+              defaultPackage={lead.interest ?? ''}
+              defaultPriceDollars={lead.budgetCents != null ? (lead.budgetCents / 100).toString() : ''}
+              defaultMethod={lead.paymentMethod}
+            />
+          ) : undefined
+        }
+      />
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
@@ -122,7 +122,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     {lead.referralCode}
                   </span>
                 ) : (
-                  '—'
+                  NONE
                 )
               }
             />
@@ -139,7 +139,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     ) : null}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">unattributed</span>
+                  <span className="text-muted-foreground">No coach</span>
                 )
               }
             />
@@ -151,24 +151,24 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     {lead.routeCategory}
                   </span>
                 ) : (
-                  '—'
+                  NONE
                 )
               }
             />
             <Field label="Interest" value={lead.interest} />
             <Field
               label="Budget"
-              value={lead.budgetCents != null ? formatCents(lead.budgetCents) : '—'}
+              value={lead.budgetCents != null ? formatCents(lead.budgetCents) : NONE}
             />
             <Field
               label="Ticket"
               value={
                 lead.ticketLink ? (
                   <a href={lead.ticketLink} target="_blank" rel="noreferrer" className="underline">
-                    open
+                    Open in Discord
                   </a>
                 ) : (
-                  '—'
+                  NONE
                 )
               }
             />
@@ -177,7 +177,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               value={
                 <span className="flex items-center gap-2">
                   {lead.assignedRep?.displayName ?? lead.assignedRep?.email ?? (
-                    <span className="text-muted-foreground">unclaimed</span>
+                    <span className="text-muted-foreground">Nobody yet</span>
                   )}
                   <ClaimButton leadId={lead.id} assigned={lead.assignedRepId} />
                 </span>
@@ -202,15 +202,15 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     {lead.paymentRef ? (
                       <span className="font-mono text-xs text-muted-foreground">{lead.paymentRef}</span>
                     ) : lead.paymentMethod === 'crypto' && lead.status === 'waiting_payment' ? (
-                      <span className="text-xs text-muted-foreground">waiting for the transfer</span>
+                      <span className="text-xs text-muted-foreground">Waiting for the transfer</span>
                     ) : null}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">not chosen yet</span>
+                  <span className="text-muted-foreground">Not chosen yet</span>
                 )
               }
             />
-            <Field label="Created" value={new Date(lead.createdAt).toLocaleDateString()} />
+            <Field label="Created" value={fmtDate(lead.createdAt)} />
             <Separator className="my-3" />
             <div className="space-y-2">
               <div className="text-sm text-muted-foreground">Email (for Stripe match)</div>
@@ -222,7 +222,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               <LeadStatusChanger leadId={lead.id} status={lead.status} />
               {isWon && (
                 <p className="text-xs text-muted-foreground">
-                  Sale completed. An order has been created.
+                  This sale is done and its order is saved below.
                 </p>
               )}
             </div>
@@ -276,8 +276,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                     <div>
                       <p>{e.summary}</p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(e.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                        {e.actorRole ? ` · ${e.actorRole}` : ''}
+                        {fmtDateTime(e.createdAt)}
+                        {e.actorRole ? ` · ${titleCase(e.actorRole)}` : ''}
                       </p>
                     </div>
                   </li>
@@ -287,7 +287,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                   <div>
                     <p>Deal created</p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(lead.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                      {fmtDateTime(lead.createdAt)}
                     </p>
                   </div>
                 </li>

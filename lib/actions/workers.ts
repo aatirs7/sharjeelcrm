@@ -8,6 +8,7 @@ import { reps, leads } from '../db/schema'
 import { requireAdmin, requireStaff, getCurrentRep } from '../auth'
 import { hashLoginCode } from '../session'
 import { logAudit } from '../audit'
+import { titleCase } from '../labels'
 
 function slugId(name: string): string {
   return (
@@ -41,7 +42,7 @@ export async function createWorker(input: WorkerInput): Promise<string> {
     action: 'worker.create',
     entity: 'worker',
     entityRef: input.displayName.trim(),
-    summary: `Created ${role} ${input.displayName.trim()}`,
+    summary: `Created ${titleCase(role)} ${input.displayName.trim()}`,
   })
   revalidatePath('/workers')
   return id
@@ -60,7 +61,7 @@ export async function setWorkerRole(id: string, role: 'admin' | 'manager' | 'wor
     action: 'worker.role',
     entity: 'worker',
     entityRef: id,
-    summary: `Worker role → ${role}`,
+    summary: `Worker role → ${titleCase(role)}`,
   })
   revalidatePath('/workers')
 }

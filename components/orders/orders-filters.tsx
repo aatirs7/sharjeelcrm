@@ -27,20 +27,29 @@ export function OrdersFilters({
     const next = new URLSearchParams(params.toString())
     if (value === 'all') next.delete(key)
     else next.set(key, value)
+    next.delete('limit')
     router.push(`/orders?${next.toString()}`)
   }
 
-  const groups: { key: string; value: string; label: string; options: readonly string[] }[] = [
-    { key: 'status', value: status, label: 'All statuses', options: orderStatus.enumValues },
-    { key: 'payment', value: payment, label: 'All payments', options: paymentStatus.enumValues },
-    { key: 'delivery', value: delivery, label: 'All delivery', options: deliveryStatus.enumValues },
+  const groups: { key: string; value: string; label: string; aria: string; options: readonly string[] }[] = [
+    { key: 'status', value: status, label: 'All statuses', aria: 'Filter by order status', options: orderStatus.enumValues },
+    { key: 'payment', value: payment, label: 'All payment states', aria: 'Filter by payment', options: paymentStatus.enumValues },
+    { key: 'delivery', value: delivery, label: 'All delivery states', aria: 'Filter by delivery', options: deliveryStatus.enumValues },
   ]
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
       {groups.map((g) => (
-        <Select key={g.key} value={g.value} onValueChange={(v) => setParam(g.key, v ?? 'all')}>
-          <SelectTrigger className="w-full sm:w-[180px]">
+        <Select
+          key={g.key}
+          items={[
+            { value: 'all', label: g.label },
+            ...g.options.map((o) => ({ value: o, label: titleCase(o) })),
+          ]}
+          value={g.value}
+          onValueChange={(v) => setParam(g.key, v ?? 'all')}
+        >
+          <SelectTrigger aria-label={g.aria} className="w-full sm:w-[180px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

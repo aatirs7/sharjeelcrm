@@ -2,7 +2,6 @@ import { getCurrentRep } from '@/lib/auth'
 import { getDashboardMetrics, getTodaySnapshot, type Period } from '@/lib/queries/dashboard'
 import { formatCents, SUPPLIER_PCT, SERVICE_PCT, PROFIT_PCT } from '@/lib/money'
 import { titleCase } from '@/lib/labels'
-import { Card, CardContent } from '@/components/ui/card'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { PeriodToggle } from '@/components/dashboard/period-toggle'
 import { TaskInbox } from '@/components/tasks/task-inbox'
@@ -44,7 +43,11 @@ export default async function DashboardPage({
       <PageHeader
         marker="overview"
         title="Dashboard"
-        meta={`${rep ? rep.displayName ?? rep.email ?? rep.id : ''} · ${isAdmin ? 'admin' : 'rep'} · ${m.rangeLabel.toLowerCase()}`}
+        meta={
+          rep
+            ? `Signed in as ${rep.displayName ?? rep.email ?? rep.id} · ${m.rangeLabel}`
+            : m.rangeLabel
+        }
         action={<PeriodToggle period={period} />}
       />
 
@@ -124,13 +127,7 @@ export default async function DashboardPage({
       </div>
       </div>
 
-      {rep ? (
-        <TaskInbox repId={rep.id} />
-      ) : (
-        <Card>
-          <CardContent className="py-6 text-sm text-muted-foreground">Loading…</CardContent>
-        </Card>
-      )}
+      {rep && <TaskInbox repId={rep.id} />}
     </div>
   )
 }

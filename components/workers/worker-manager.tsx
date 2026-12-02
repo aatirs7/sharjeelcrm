@@ -28,6 +28,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { actionErrorMessage } from '@/lib/action-error'
+
+const ROLE_ITEMS = [
+  { value: 'worker', label: 'Worker' },
+  { value: 'manager', label: 'Manager' },
+  { value: 'admin', label: 'Admin' },
+]
 
 export function AddWorkerDialog() {
   const router = useRouter()
@@ -48,8 +56,8 @@ export function AddWorkerDialog() {
         setName('')
         setEmail('')
         router.refresh()
-      } catch {
-        toast.error('Could not add worker')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, 'Could not add the worker'))
       }
     })
   }
@@ -76,8 +84,12 @@ export function AddWorkerDialog() {
           </div>
           <div className="space-y-1.5">
             <Label>Role</Label>
-            <Select value={role} onValueChange={(v) => setRole((v ?? 'worker') as 'admin' | 'manager' | 'worker')}>
-              <SelectTrigger>
+            <Select
+              items={ROLE_ITEMS}
+              value={role}
+              onValueChange={(v) => setRole((v ?? 'worker') as 'admin' | 'manager' | 'worker')}
+            >
+              <SelectTrigger aria-label="Role">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -106,23 +118,27 @@ export function WorkerRowActions({
   active,
   role,
   isLocalAdmin,
+  hasCode = true,
 }: {
   id: string
   active: boolean
   role: string
   isLocalAdmin: boolean
+  hasCode?: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [code, setCode] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState<'rotate' | 'disable' | null>(null)
 
   function toggleActive() {
     startTransition(async () => {
       try {
         await setWorkerActive(id, !active)
+        toast.success(active ? 'Worker disabled' : 'Worker enabled')
         router.refresh()
-      } catch {
-        toast.error('Could not update')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, active ? 'Could not disable the worker' : 'Could not enable the worker'))
       }
     })
   }
@@ -132,8 +148,8 @@ export function WorkerRowActions({
       try {
         await setWorkerRole(id, next as 'admin' | 'manager' | 'worker')
         router.refresh()
-      } catch {
-        toast.error('Could not update role')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, 'Could not change the role'))
       }
     })
   }
@@ -142,42 +158,68 @@ export function WorkerRowActions({
       try {
         setCode(await generateWorkerCode(id))
         router.refresh()
-      } catch {
-        toast.error('Could not generate code')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, 'Could not make a new login code'))
       }
     })
   }
 
   if (isLocalAdmin) {
-    return <span className="text-xs text-muted-foreground">system admin</span>
+    return <span className="text-xs text-muted-foreground">System admin</span>
   }
 
   return (
     <div className="flex items-center justify-end gap-2">
-      <Select value={role} onValueChange={changeRole} disabled={pending}>
-        <SelectTrigger className="h-8 w-[104px]">
+      <Select items={ROLE_ITEMS} value={role} onValueChange={changeRole} disabled={pending}>
+        <SelectTrigger aria-label="Role" className="h-8 w-[104px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="worker">worker</SelectItem>
-          <SelectItem value="manager">manager</SelectItem>
-          <SelectItem value="admin">admin</SelectItem>
+          {ROLE_ITEMS.map((r) => (
+            <SelectItem key={r.value} value={r.value}>
+              {r.label}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
-      <Button size="sm" variant="outline" onClick={rotate} disabled={pending}>
-        Login code
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => (hasCode ? setConfirm('rotate') : rotate())}
+        disabled={pending}
+      >
+        {hasCode ? 'New login code' : 'Login code'}
       </Button>
-      <Button size="sm" variant="ghost" onClick={toggleActive} disabled={pending}>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => (active ? setConfirm('disable') : toggleActive())}
+        disabled={pending}
+      >
         {active ? 'Disable' : 'Enable'}
       </Button>
+
+      <ConfirmDialog
+        open={confirm != null}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        description={
+          confirm === 'disable'
+            ? 'Are you sure? Their current login stops working until you enable them again.'
+            : 'Are you sure? Their current login stops working.'
+        }
+        confirmLabel={confirm === 'disable' ? 'Disable worker' : 'Make a new code'}
+        destructive
+        pending={pending}
+        onConfirm={() => (confirm === 'disable' ? toggleActive() : rotate())}
+      />
 
       <Dialog open={code != null} onOpenChange={(o) => !o && setCode(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Login code</DialogTitle>
             <DialogDescription>
-              Give this to the worker. It is shown once and stored only as a hash. They sign in with it at
-              the login screen. Rotate to replace it.
+              Give this to the worker. They sign in with it at the login screen. It is shown only once
+              and cannot be looked up later. If it gets lost, make a new one.
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border bg-muted px-4 py-3 text-center font-mono text-xl tracking-[0.25em]">

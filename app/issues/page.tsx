@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { issues, replacementStatus as replEnum } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
@@ -15,28 +15,39 @@ import {
 import { IssuesFilters } from '@/components/issues/issues-filters'
 import { IssueActions } from '@/components/issues/issue-actions'
 import { PageHeader } from '@/components/page-header'
+import { ShowMore } from '@/components/show-more'
+import { fmtDate } from '@/lib/dates'
+import { parseLimit, showingMeta } from '@/lib/list-limit'
 
 export const dynamic = 'force-dynamic'
 
 export default async function IssuesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ replacement?: string; open?: string }>
+  searchParams: Promise<{ replacement?: string; open?: string; limit?: string }>
 }) {
-  const { replacement } = await searchParams
+  const params = await searchParams
+  const { replacement } = params
+  const limit = parseLimit(params.limit)
 
-  const rows = await db.query.issues.findMany({
-    where:
-      replacement && replEnum.enumValues.includes(replacement as never)
-        ? eq(issues.replacementStatus, replacement as (typeof replEnum.enumValues)[number])
-        : undefined,
-    orderBy: [desc(issues.openedAt)],
-    with: { order: { with: { customer: true } } },
-  })
+  const where =
+    replacement && replEnum.enumValues.includes(replacement as never)
+      ? eq(issues.replacementStatus, replacement as (typeof replEnum.enumValues)[number])
+      : undefined
+
+  const [rows, [{ total }]] = await Promise.all([
+    db.query.issues.findMany({
+      where,
+      orderBy: [desc(issues.openedAt)],
+      with: { order: { with: { customer: true } } },
+      limit,
+    }),
+    db.select({ total: sql<number>`count(*)::int` }).from(issues).where(where),
+  ])
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="issues" title="Issues" meta={`${rows.length} shown`} />
+      <PageHeader marker="issues" title="Issues" meta={showingMeta(rows.length, total)} />
 
       <IssuesFilters replacement={replacement ?? 'all'} />
 
@@ -71,14 +82,14 @@ export default async function IssuesPage({
                   </div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {iss.issueType ? titleCase(iss.issueType) : '—'}
+                  {iss.issueType ? titleCase(iss.issueType) : <span className="text-muted-foreground/60">None</span>}
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm">
-                  {new Date(iss.openedAt).toLocaleDateString()}
+                  {fmtDate(iss.openedAt)}
                 </TableCell>
                 <TableCell className="text-sm">
                   {iss.warrantyValidAtOpen == null ? (
-                    '—'
+                    <span className="text-muted-foreground/60">Unknown</span>
                   ) : iss.warrantyValidAtOpen ? (
                     <span className="text-emerald-600 dark:text-emerald-400">Valid</span>
                   ) : (
@@ -104,6 +115,8 @@ export default async function IssuesPage({
           </TableBody>
         </Table>
       </div>
+
+      <ShowMore path="/issues" params={params} limit={limit} total={total} />
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { desc } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { reps, leads, orders } from '@/lib/db/schema'
 import { formatCents } from '@/lib/money'
+import { titleCase } from '@/lib/labels'
 import {
   Table,
   TableBody,
@@ -75,32 +76,41 @@ export default async function WorkersPage() {
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Claimed</TableHead>
               <TableHead className="text-right">Completed</TableHead>
-              <TableHead className="text-right">Conv.</TableHead>
+              <TableHead className="text-right">Close rate</TableHead>
               <TableHead className="text-right">Revenue</TableHead>
               <TableHead className="text-right">Avg response</TableHead>
               <TableHead className="text-right">Manage</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
+            {workers.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
+                  No workers yet. Add one to give them a login.
+                </TableCell>
+              </TableRow>
+            )}
             {workers.map((w) => (
               <TableRow key={w.id}>
                 <TableCell className="font-medium">
                   {w.displayName ?? w.id}
                   {w.email && <div className="text-xs text-muted-foreground">{w.email}</div>}
                 </TableCell>
-                <TableCell className="text-sm">{w.role}</TableCell>
+                <TableCell className="text-sm">{titleCase(w.role)}</TableCell>
                 <TableCell className="text-sm">
                   <span className={w.active ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>
-                    {w.active ? 'active' : 'disabled'}
+                    {w.active ? 'Active' : 'Disabled'}
                   </span>
-                  {w.loginCodeHash ? ' · code set' : ''}
+                  <span className="text-muted-foreground">
+                    {w.loginCodeHash ? ' · Can log in' : ' · No login yet'}
+                  </span>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{claimed.get(w.id) ?? 0}</TableCell>
                 <TableCell className="text-right tabular-nums font-medium">{completed.get(w.id) ?? 0}</TableCell>
-                <TableCell className="text-right tabular-nums">{convPct(w.id) == null ? '—' : `${convPct(w.id)}%`}</TableCell>
+                <TableCell className="text-right tabular-nums">{convPct(w.id) == null ? <span className="text-muted-foreground/60">None</span> : `${convPct(w.id)}%`}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCents(revenue.get(w.id) ?? 0)}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">
-                  {avgResp(w.id) == null ? '—' : `${avgResp(w.id)}m`}
+                  {avgResp(w.id) == null ? <span className="text-muted-foreground/60">None</span> : `${avgResp(w.id)} min`}
                 </TableCell>
                 <TableCell>
                   <WorkerRowActions
@@ -108,6 +118,7 @@ export default async function WorkersPage() {
                     active={w.active}
                     role={w.role}
                     isLocalAdmin={w.id === 'local_admin'}
+                    hasCode={!!w.loginCodeHash}
                   />
                 </TableCell>
               </TableRow>

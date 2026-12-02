@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   orders,
@@ -21,24 +21,29 @@ import {
 } from '@/components/ui/table'
 import { OrdersFilters } from '@/components/orders/orders-filters'
 import { PageHeader } from '@/components/page-header'
+import { ShowMore } from '@/components/show-more'
+import { fmtDate } from '@/lib/dates'
+import { parseLimit, showingMeta } from '@/lib/list-limit'
 
 function shortDay(d: Date) {
-  return d.toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' })
+  return fmtDate(d)
 }
 
 /** Where the post-sale vouch + referral DM stands for an order. */
 function vouchLabel(o: { vouchDueAt: Date | null; vouchPostedAt: Date | null }): { text: string; tone: string } {
   if (o.vouchPostedAt) return { text: `Sent ${shortDay(o.vouchPostedAt)}`, tone: 'text-emerald-500' }
   if (o.vouchDueAt) return { text: `Goes out ${shortDay(o.vouchDueAt)}`, tone: 'text-amber-500' }
-  return { text: '—', tone: 'text-muted-foreground' }
+  return { text: 'None', tone: 'text-muted-foreground/60' }
 }
 
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; payment?: string; delivery?: string }>
+  searchParams: Promise<{ status?: string; payment?: string; delivery?: string; limit?: string }>
 }) {
-  const { status, payment, delivery } = await searchParams
+  const params = await searchParams
+  const { status, payment, delivery } = params
+  const limit = parseLimit(params.limit)
 
   const conditions = []
   if (status && orderStatusEnum.enumValues.includes(status as never))
@@ -48,15 +53,21 @@ export default async function OrdersPage({
   if (delivery && deliveryStatusEnum.enumValues.includes(delivery as never))
     conditions.push(eq(orders.deliveryStatus, delivery as (typeof deliveryStatusEnum.enumValues)[number]))
 
-  const rows = await db.query.orders.findMany({
-    where: conditions.length ? and(...conditions) : undefined,
-    orderBy: [desc(orders.createdAt)],
-    with: { customer: true },
-  })
+  const where = conditions.length ? and(...conditions) : undefined
+
+  const [rows, [{ total }]] = await Promise.all([
+    db.query.orders.findMany({
+      where,
+      orderBy: [desc(orders.createdAt)],
+      with: { customer: true },
+      limit,
+    }),
+    db.select({ total: sql<number>`count(*)::int` }).from(orders).where(where),
+  ])
 
   return (
     <div className="space-y-5">
-      <PageHeader marker="orders" title="Orders" meta={`${rows.length} shown`} />
+      <PageHeader marker="orders" title="Orders" meta={showingMeta(rows.length, total)} />
 
       <OrdersFilters status={status ?? 'all'} payment={payment ?? 'all'} delivery={delivery ?? 'all'} />
 
@@ -89,7 +100,7 @@ export default async function OrdersPage({
               return (
                 <TableRow key={o.id}>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {shortDay(o.paidAt ?? o.createdAt)}
+                    {fmtDate(o.paidAt ?? o.createdAt)}
                   </TableCell>
                   <TableCell className="font-medium">
                     <Link href={`/orders/${o.id}`} className="block hover:underline">
@@ -97,7 +108,7 @@ export default async function OrdersPage({
                     </Link>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {o.customer?.discordUsername ?? '—'}
+                    {o.customer?.discordUsername ?? <span className="text-muted-foreground/60">None</span>}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatCents(o.priceCents)}</TableCell>
                   <TableCell className="text-muted-foreground">{titleCase(o.paymentStatus)}</TableCell>
@@ -105,7 +116,7 @@ export default async function OrdersPage({
                     <OrderStatusBadge status={o.status} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">{titleCase(o.deliveryStatus)}</TableCell>
-                  <TableCell>{wstate === 'none' ? <span className="text-muted-foreground">—</span> : <WarrantyBadge state={wstate} />}</TableCell>
+                  <TableCell>{wstate === 'none' ? <span className="text-muted-foreground/60">None</span> : <WarrantyBadge state={wstate} />}</TableCell>
                   <TableCell className={`whitespace-nowrap text-sm ${vouch.tone}`}>{vouch.text}</TableCell>
                 </TableRow>
               )
@@ -113,6 +124,8 @@ export default async function OrdersPage({
           </TableBody>
         </Table>
       </div>
+
+      <ShowMore path="/orders" params={params} limit={limit} total={total} />
     </div>
   )
 }

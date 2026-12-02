@@ -19,22 +19,30 @@ export function CustomersFilters({ risk }: { risk: string }) {
     const next = new URLSearchParams(params.toString())
     if (value === 'all') next.delete('risk')
     else next.set('risk', value)
+    next.delete('limit')
     router.push(`/customers?${next.toString()}`)
   }
 
+  const items = [
+    { value: 'all', label: 'All risk levels' },
+    ...riskStatus.enumValues.map((r) => ({ value: r, label: titleCase(r) })),
+  ]
+
   return (
-    <Select value={risk} onValueChange={(v) => setParam(v ?? 'all')}>
-      <SelectTrigger className="w-full sm:w-[200px]">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">All risk levels</SelectItem>
-        {riskStatus.enumValues.map((r) => (
-          <SelectItem key={r} value={r}>
-            {titleCase(r)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex justify-center">
+      <Select items={items} value={risk} onValueChange={(v) => setParam(v ?? 'all')}>
+        <SelectTrigger aria-label="Filter by risk level" className="w-full sm:w-[200px]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All risk levels</SelectItem>
+          {riskStatus.enumValues.map((r) => (
+            <SelectItem key={r} value={r}>
+              {titleCase(r)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   )
 }

@@ -3,7 +3,8 @@ import { db } from '@/lib/db'
 import { commissions, coaches as coachesTable, payoutRequests } from '@/lib/db/schema'
 import { getPayoutSummary } from '@/lib/queries/payouts'
 import { formatCents } from '@/lib/money'
-import { titleCase } from '@/lib/labels'
+import { titleCase, paymentMethodLabel } from '@/lib/labels'
+import { fmtDate } from '@/lib/dates'
 import { PayoutRequestActions } from '@/components/payouts/payout-request'
 import {
   Table,
@@ -18,9 +19,7 @@ import { PayCoachDialog } from '@/components/payouts/pay-coach-dialog'
 
 export const dynamic = 'force-dynamic'
 
-function fmtDate(d: string | Date | null) {
-  return d ? new Date(d).toLocaleDateString([], { dateStyle: 'medium' }) : '—'
-}
+const NONE = <span className="text-muted-foreground/60">None</span>
 
 export default async function PayoutsPage() {
   const { coaches, history } = await getPayoutSummary()
@@ -65,11 +64,16 @@ export default async function PayoutsPage() {
             {reviews.length} paid commission{reviews.length === 1 ? '' : 's'} reversed, needs review
           </p>
           <p className="mt-1 text-rose-600/90 dark:text-rose-300/80">
-            These were already paid out, then the sale was refunded or disputed. Claw back manually:{' '}
-            {reviews
-              .map((r) => `${r.coachName ?? '—'} ${formatCents(r.amountCents)} (${r.reason ?? 'refund'})`)
-              .join(' · ')}
+            These were already paid out, then the sale was refunded or disputed. Ask for the money back
+            by hand:
           </p>
+          <ul className="mt-2 space-y-1 text-rose-700 dark:text-rose-300">
+            {reviews.map((r) => (
+              <li key={r.id}>
+                {r.coachName ?? 'Unknown coach'}: {formatCents(r.amountCents)} ({titleCase(r.reason ?? 'refund')})
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -89,9 +93,9 @@ export default async function PayoutsPage() {
               <TableBody>
                 {requests.map((r) => (
                   <TableRow key={r.id}>
-                    <TableCell className="font-medium">{r.coachName ?? '—'}</TableCell>
+                    <TableCell className="font-medium">{r.coachName ?? 'Unknown coach'}</TableCell>
                     <TableCell className="text-right tabular-nums font-medium">{formatCents(r.amountCents)}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{r.note ?? '—'}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{r.note ?? NONE}</TableCell>
                     <TableCell>
                       <PayoutRequestActions id={r.id} />
                     </TableCell>
@@ -134,10 +138,10 @@ export default async function PayoutsPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {c.heldCount ? `${formatCents(c.heldCents)} · ${c.heldCount}` : '—'}
+                    {c.heldCount ? `${formatCents(c.heldCents)} · ${c.heldCount}` : NONE}
                   </TableCell>
                   <TableCell className="text-right tabular-nums font-medium">
-                    {c.pendingCount ? `${formatCents(c.pendingCents)} · ${c.pendingCount}` : '—'}
+                    {c.pendingCount ? `${formatCents(c.pendingCents)} · ${c.pendingCount}` : NONE}
                   </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatCents(c.paidCents)}
@@ -157,8 +161,8 @@ export default async function PayoutsPage() {
           </Table>
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          Commissions approve automatically 7 days after payment (the daily sweep), unless the
-          charge is refunded or disputed.
+          Commissions approve automatically 7 days after payment, unless the charge is refunded or
+          disputed.
         </p>
       </div>
 
@@ -189,13 +193,13 @@ export default async function PayoutsPage() {
                 <TableRow key={p.id}>
                   <TableCell className="font-medium">{p.coachName}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}
+                    {fmtDate(p.periodStart)} to {fmtDate(p.periodEnd)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{p.buyerCount}</TableCell>
                   <TableCell className="text-right tabular-nums font-medium">{formatCents(p.totalCents)}</TableCell>
                   <TableCell>{titleCase(p.status)}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {p.method ?? '—'}
+                    {p.method ? paymentMethodLabel(p.method) : NONE}
                     {p.transactionRef ? ` · ${p.transactionRef}` : ''}
                   </TableCell>
                 </TableRow>

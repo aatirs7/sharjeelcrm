@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createInventoryItem, setInventoryStatus } from '@/lib/actions/products'
+import { titleCase } from '@/lib/labels'
+import { actionErrorMessage } from '@/lib/action-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -50,8 +52,8 @@ export function AddInventoryDialog({ products }: { products: { id: string; name:
         setLabel('')
         setCreds('')
         router.refresh()
-      } catch {
-        toast.error('Could not add item')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, 'Could not add the item'))
       }
     })
   }
@@ -111,27 +113,29 @@ export function InventoryStatusSelect({ id, status }: { id: string; status: stri
   const [pending, startTransition] = useTransition()
   return (
     <Select
+      items={STATUSES.map((s) => ({ value: s, label: titleCase(s) }))}
       value={status}
       onValueChange={(v) =>
         v &&
         startTransition(async () => {
           try {
             await setInventoryStatus(id, v as (typeof STATUSES)[number])
+            toast.success(`Marked ${titleCase(v)}`)
             router.refresh()
-          } catch {
-            toast.error('Could not update')
+          } catch (e) {
+            toast.error(actionErrorMessage(e, 'Could not change the stock status'))
           }
         })
       }
       disabled={pending}
     >
-      <SelectTrigger className="h-8 w-[130px]">
+      <SelectTrigger aria-label="Stock status" className="h-8 w-[130px]">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {STATUSES.map((s) => (
           <SelectItem key={s} value={s}>
-            {s}
+            {titleCase(s)}
           </SelectItem>
         ))}
       </SelectContent>

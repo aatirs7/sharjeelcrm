@@ -44,18 +44,18 @@ export default async function MyPerformancePage() {
       <PageHeader
         marker="my performance"
         title={rep.displayName ?? 'My performance'}
-        meta="your deals and results"
+        meta="Your deals and results"
       />
 
       <div className="space-y-3">
-        <SectionLabel>this month</SectionLabel>
+        <SectionLabel>all time</SectionLabel>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <MetricCard label="Deals claimed" value={myLeads.length} />
-          <MetricCard label="Open deals" value={openDeals.length} />
-          <MetricCard label="Completed" value={completed.length} />
-          <MetricCard label="Close rate" value={closeRate == null ? '—' : `${closeRate}%`} />
+          <MetricCard label="Deals claimed" value={myLeads.length} sub="since you started" />
+          <MetricCard label="Open deals" value={openDeals.length} sub="right now" />
+          <MetricCard label="Completed" value={completed.length} sub="since you started" />
+          <MetricCard label="Close rate" value={closeRate == null ? 'None yet' : `${closeRate}%`} sub="since you started" />
           <MetricCard label="Follow-ups due" value={followUpsDue.length} sub={followUpsDue.length ? 'needs attention' : 'all clear'} />
-          <MetricCard label="Revenue (month)" value={formatCents(myRevenueThisMonth)} />
+          <MetricCard label="Revenue this month" value={formatCents(myRevenueThisMonth)} sub="paid orders from your deals" />
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { requireAdmin } from '../auth'
 import { setSetting, type CryptoAddress, type CardPaymentLink } from '../settings'
 import { setBotAvatar } from '../discord'
 import { logAudit } from '../audit'
+import { titleCase } from '../labels'
 
 export async function saveLeaderboardRewards(input: {
   first: number | string
@@ -25,7 +26,7 @@ export async function saveLeaderboardRewards(input: {
 export async function saveRepeatCommission(mode: 'first_only' | 'every_purchase'): Promise<void> {
   await requireAdmin()
   await setSetting('repeatCommission', mode)
-  await logAudit({ action: 'settings.repeat', entity: 'settings', summary: `Repeat-customer commission → ${mode}` })
+  await logAudit({ action: 'settings.repeat', entity: 'settings', summary: `Repeat-customer commission → ${titleCase(mode)}` })
   revalidatePath('/settings')
 }
 

@@ -1,6 +1,7 @@
 import { SectionLabel } from '@/components/page-header'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { formatCents } from '@/lib/money'
+import { fmtDate } from '@/lib/dates'
 import type { BlitzBalance as Balance, BlitzTotals } from '@/lib/queries/blitz'
 import {
   BlitzFeeDialog,
@@ -21,7 +22,7 @@ function ago(d: Date | null): string {
 }
 
 function day(d: Date): string {
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
+  return fmtDate(d)
 }
 
 function balanceSub(b: Balance): string {

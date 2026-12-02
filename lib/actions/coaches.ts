@@ -9,6 +9,7 @@ import { requireCapability } from '../auth'
 import { recomputeCoachRollups } from '../automations'
 import { hashLoginCode } from '../session'
 import { logAudit } from '../audit'
+import { titleCase } from '../labels'
 
 type Tier = (typeof coachTier.enumValues)[number]
 type Status = (typeof coachStatus.enumValues)[number]
@@ -96,7 +97,7 @@ export async function setCoachStatus(id: string, status: Status): Promise<void> 
     action: 'coach.status',
     entity: 'coach',
     entityRef: coach?.name ?? id.slice(0, 8),
-    summary: `Coach ${coach?.name ?? ''} status → ${status}`,
+    summary: `Coach ${coach?.name ?? ''} status → ${titleCase(status)}`,
     meta: { coachId: id, from: coach?.status, to: status },
   })
   revalidatePath('/coaches')

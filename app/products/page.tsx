@@ -53,11 +53,11 @@ export default async function ProductsPage() {
                   {p.name}
                   {p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{p.category ?? '—'}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{p.category ?? <span className="text-muted-foreground/60">None</span>}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCents(p.priceCents)}</TableCell>
                 <TableCell>
                   <span className={p.active ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>
-                    {p.active ? 'active' : 'inactive'}
+                    {p.active ? 'Active' : 'Inactive'}
                   </span>
                 </TableCell>
                 <TableCell>

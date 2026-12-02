@@ -19,6 +19,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { titleCase } from '@/lib/labels'
+import { actionErrorMessage } from '@/lib/action-error'
 
 const STATUSES = ['active', 'paused', 'banned'] as const
 
@@ -34,16 +37,17 @@ export function CoachRowActions({
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [code, setCode] = useState<string | null>(null)
+  const [confirmRotate, setConfirmRotate] = useState(false)
 
   function changeStatus(next: string | null) {
     if (!next || next === status) return
     startTransition(async () => {
       try {
         await setCoachStatus(coachId, next as (typeof STATUSES)[number])
-        toast.success(`Status: ${next}`)
+        toast.success(`Coach is now ${titleCase(next)}`)
         router.refresh()
-      } catch {
-        toast.error('Could not update status')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, 'Could not change the coach status'))
       }
     })
   }
@@ -54,37 +58,57 @@ export function CoachRowActions({
         const c = await generateLoginCode(coachId)
         setCode(c)
         router.refresh()
-      } catch {
-        toast.error('Could not generate code')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, 'Could not make a new login code'))
       }
     })
   }
 
   return (
     <div className="flex items-center justify-end gap-2">
-      <Select value={status} onValueChange={changeStatus} disabled={pending}>
-        <SelectTrigger className="h-8 w-[110px]">
+      <Select
+        items={STATUSES.map((s) => ({ value: s, label: titleCase(s) }))}
+        value={status}
+        onValueChange={changeStatus}
+        disabled={pending}
+      >
+        <SelectTrigger aria-label="Coach status" className="h-8 w-[110px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {STATUSES.map((s) => (
             <SelectItem key={s} value={s}>
-              {s}
+              {titleCase(s)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <Button size="sm" variant="outline" onClick={rotate} disabled={pending}>
-        {hasCode ? 'Rotate code' : 'Login code'}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => (hasCode ? setConfirmRotate(true) : rotate())}
+        disabled={pending}
+      >
+        {hasCode ? 'New login code' : 'Login code'}
       </Button>
+
+      <ConfirmDialog
+        open={confirmRotate}
+        onOpenChange={setConfirmRotate}
+        description="Are you sure? Their current login stops working."
+        confirmLabel="Make a new code"
+        destructive
+        pending={pending}
+        onConfirm={rotate}
+      />
 
       <Dialog open={code != null} onOpenChange={(o) => !o && setCode(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Login code</DialogTitle>
             <DialogDescription>
-              Share this with the coach. It is shown once and cannot be read back, only its hash
-              is stored. Rotate to replace it.
+              Share this with the coach. It is shown only once and cannot be looked up later. If
+              it gets lost, make a new one.
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border bg-muted px-4 py-3 text-center font-mono text-xl tracking-[0.25em]">

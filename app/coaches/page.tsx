@@ -67,17 +67,16 @@ export default async function CoachesPage() {
                 <TableCell className="font-medium">
                   {c.name}
                   <div className="text-xs text-muted-foreground">
-                    {c.coachCode ?? '—'}
-                    {' · '}
-                    <span className={STATUS_CLASSES[c.status] ?? ''}>{c.status}</span>
-                    {c.loginCodeHash ? ' · code set' : ' · no code'}
+                    {c.coachCode ? `${c.coachCode} · ` : ''}
+                    <span className={STATUS_CLASSES[c.status] ?? ''}>{titleCase(c.status)}</span>
+                    {c.loginCodeHash ? ' · Can log in' : ' · No login yet'}
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-xs">
                   {c.promoCode ? (
                     <span className="rounded bg-muted px-1.5 py-0.5">{c.promoCode}</span>
                   ) : (
-                    <span className="text-muted-foreground">—</span>
+                    <span className="font-sans text-muted-foreground/60">None</span>
                   )}
                 </TableCell>
                 <TableCell>{titleCase(c.tier)}</TableCell>

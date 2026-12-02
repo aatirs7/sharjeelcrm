@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { toggleRoleCapability } from '@/lib/actions/permissions'
 import type { Capability } from '@/lib/permissions'
+import { titleCase } from '@/lib/labels'
+import { actionErrorMessage } from '@/lib/action-error'
 
 export function PermissionToggle({
   role,
@@ -21,13 +23,14 @@ export function PermissionToggle({
   const [pending, startTransition] = useTransition()
 
   if (locked) {
-    return <span className="text-xs text-muted-foreground">—</span>
+    return <span className="text-xs text-muted-foreground/60">Not available</span>
   }
   return (
     <input
       type="checkbox"
       checked={enabled}
       disabled={pending}
+      aria-label={`${titleCase(cap)} for ${titleCase(role)}`}
       className="size-4 accent-[var(--primary)] disabled:opacity-50"
       onChange={(e) => {
         const next = e.target.checked
@@ -35,8 +38,8 @@ export function PermissionToggle({
           try {
             await toggleRoleCapability(role, cap, next)
             router.refresh()
-          } catch {
-            toast.error('Could not update')
+          } catch (e) {
+            toast.error(actionErrorMessage(e, `Could not change ${titleCase(cap)} for ${titleCase(role)}`))
           }
         })
       }}

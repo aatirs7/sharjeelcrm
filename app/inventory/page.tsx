@@ -10,6 +10,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { PageHeader } from '@/components/page-header'
+import { titleCase } from '@/lib/labels'
 import { AddInventoryDialog, InventoryStatusSelect } from '@/components/inventory/inventory-forms'
 
 export const dynamic = 'force-dynamic'
@@ -65,7 +66,7 @@ export default async function InventoryPage() {
             {rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
-                  No inventory tracked. Credentials stay private and are never posted to Discord.
+                  No stock yet. Add an item to track it.
                 </TableCell>
               </TableRow>
             )}
@@ -75,8 +76,8 @@ export default async function InventoryPage() {
                   {r.label}
                   {r.notes && <div className="text-xs text-muted-foreground">{r.notes}</div>}
                 </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{r.productName ?? '—'}</TableCell>
-                <TableCell className={`text-sm ${STATUS_CLASS[r.status] ?? ''}`}>{r.status}</TableCell>
+                <TableCell className="text-sm text-muted-foreground">{r.productName ?? <span className="text-muted-foreground/60">None</span>}</TableCell>
+                <TableCell className={`text-sm ${STATUS_CLASS[r.status] ?? ''}`}>{titleCase(r.status)}</TableCell>
                 <TableCell>
                   <InventoryStatusSelect id={r.id} status={r.status} />
                 </TableCell>

@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '../db'
 import { leads, leadStatus, leadSource, lostReason, paymentMethod } from '../db/schema'
 import { logAudit } from '../audit'
+import { titleCase } from '../labels'
 import { postAdminNotify } from '../discord-posts'
 import { requireRep } from '../auth'
 import { createFollowUpTaskForLead } from '../automations'
@@ -111,7 +112,7 @@ export async function setLeadStatus(
     action: 'deal.status',
     entity: 'deal',
     entityRef: before ? `DEAL-${before.dealNumber}` : null,
-    summary: `Deal status ${before?.status ?? '?'} → ${status}${lostReasonValue ? ` (${lostReasonValue})` : ''}`,
+    summary: `Deal status ${before?.status ? titleCase(before.status) : 'Unknown'} → ${titleCase(status)}${lostReasonValue ? ` (${titleCase(lostReasonValue)})` : ''}`,
     meta: { from: before?.status, to: status, lostReason: lostReasonValue ?? null },
   })
   if (status === 'refunded' || status === 'disputed') {

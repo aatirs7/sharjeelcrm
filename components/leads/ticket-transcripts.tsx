@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { SavedMessage } from '@/lib/ticket-cleanup'
+import { fmtDateTime } from '@/lib/dates'
 import { PostSavedChatButton } from '@/components/leads/post-saved-chat-button'
 
 export interface TranscriptView {
@@ -13,11 +14,7 @@ export interface TranscriptView {
 }
 
 function when(iso: string | Date) {
-  return new Date(iso).toLocaleString('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: 'America/New_York',
-  })
+  return fmtDateTime(iso)
 }
 
 /**

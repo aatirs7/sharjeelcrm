@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireOwner } from '../auth'
 import { setSetting, getSetting } from '../settings'
 import { logAudit } from '../audit'
+import { titleCase } from '../labels'
 import type { Capability } from '../permissions'
 
 /** Owner toggles whether a role has a capability (revoke = remove it). */
@@ -21,7 +22,7 @@ export async function toggleRoleCapability(
   await logAudit({
     action: 'settings.permissions',
     entity: 'settings',
-    summary: `${enabled ? 'Granted' : 'Revoked'} ${cap} for ${role}`,
+    summary: `${enabled ? 'Granted' : 'Revoked'} ${titleCase(cap)} for ${titleCase(role)}`,
   })
   revalidatePath('/permissions')
 }

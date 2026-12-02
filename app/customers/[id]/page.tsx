@@ -16,12 +16,16 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { CustomerRiskNotes } from '@/components/customers/customer-risk-notes'
+import { PageHeader } from '@/components/page-header'
+import { fmtDate } from '@/lib/dates'
+
+const NONE = <span className="text-muted-foreground/60">None</span>
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="text-right tabular-nums">{value ?? '—'}</span>
+      <span className="text-right tabular-nums">{value ?? NONE}</span>
     </div>
   )
 }
@@ -45,27 +49,25 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col items-center gap-3 border-b border-border/60 pb-6 text-center">
-        <Link
-          href="/customers"
-          className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
-        >
-          ← customers
-        </Link>
-        <div className="flex items-center gap-3">
-          {customer.avatarUrl && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={customer.avatarUrl} alt="" className="size-9 rounded-full" />
-          )}
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">
+      <PageHeader
+        back={{ href: '/customers', label: 'Customers' }}
+        marker="customer"
+        title={
+          <span className="inline-flex items-center gap-3">
+            {customer.avatarUrl && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={customer.avatarUrl} alt="" className="size-9 rounded-full" />
+            )}
             {customer.discordUsername}
-          </h1>
-          <RiskStatusBadge status={customer.riskStatus} />
-        </div>
-        {customer.discordId && (
-          <p className="font-mono text-[11px] text-muted-foreground">id: {customer.discordId}</p>
-        )}
-      </div>
+          </span>
+        }
+        meta={
+          <span className="inline-flex flex-wrap items-center justify-center gap-2">
+            <RiskStatusBadge status={customer.riskStatus} />
+            {customer.discordId && <span>Discord ID {customer.discordId}</span>}
+          </span>
+        }
+      />
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
@@ -78,7 +80,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
             <Row label="Total spent" value={formatCents(customer.totalSpentCents)} />
             <Row
               label="Last purchase"
-              value={customer.lastPurchaseAt ? new Date(customer.lastPurchaseAt).toLocaleDateString() : '—'}
+              value={customer.lastPurchaseAt ? fmtDate(customer.lastPurchaseAt) : NONE}
             />
             <Row label="Active warranties" value={activeWarranties} />
             <Row
@@ -140,13 +142,13 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
                     </TableCell>
                     <TableCell>
                       {wstate === 'none' ? (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground/60">None</span>
                       ) : (
                         <WarrantyBadge state={wstate} />
                       )}
                     </TableCell>
                     <TableCell className="pr-6 text-muted-foreground">
-                      {new Date(o.createdAt).toLocaleDateString()}
+                      {fmtDate(o.createdAt)}
                     </TableCell>
                   </TableRow>
                 )

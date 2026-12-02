@@ -8,6 +8,7 @@ import { getLeaderboard } from '@/lib/queries/leaderboard'
 import { getCoachAchievements, ACHIEVEMENTS } from '@/lib/achievements'
 import { formatCents, COMMISSION_MODE, FLAT_COMMISSION_CENTS } from '@/lib/money'
 import { titleCase } from '@/lib/labels'
+import { fmtDate as formatDate } from '@/lib/dates'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { RequestPayoutButton } from '@/components/payouts/payout-request'
 import { PageHeader, SectionLabel } from '@/components/page-header'
@@ -24,7 +25,7 @@ import {
 export const dynamic = 'force-dynamic'
 
 function fmtDate(d: string | Date | null) {
-  return d ? new Date(d).toLocaleDateString([], { dateStyle: 'medium' }) : '—'
+  return d ? formatDate(d) : 'None'
 }
 
 export default async function CoachDashboard() {
@@ -315,7 +316,7 @@ export default async function CoachDashboard() {
               {payoutHistory.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell className="text-xs text-muted-foreground">
-                    {fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}
+                    {fmtDate(p.periodStart)} to {fmtDate(p.periodEnd)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{p.buyerCount}</TableCell>
                   <TableCell className="text-right tabular-nums font-medium">{formatCents(p.totalCents)}</TableCell>

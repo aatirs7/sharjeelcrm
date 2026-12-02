@@ -37,13 +37,31 @@ export function LeadsFilters({
     const next = new URLSearchParams(params.toString())
     if (value === 'all' || value === '') next.delete(key)
     else next.set(key, value)
+    next.delete('limit')
     router.push(`/tickets?${next.toString()}`)
   }
 
+  const statusItems = [
+    { value: 'all', label: 'All statuses' },
+    ...leadStatus.enumValues.map((s) => ({ value: s, label: titleCase(s) })),
+  ]
+  const repItems = [
+    { value: 'all', label: 'All workers' },
+    ...reps.map((r) => ({ value: r.id, label: r.displayName ?? r.email ?? r.id })),
+  ]
+  const sourceItems = [
+    { value: 'all', label: 'All sources' },
+    ...leadSource.enumValues.map((s) => ({ value: s, label: titleCase(s) })),
+  ]
+  const productItems = [
+    { value: 'all', label: 'All products' },
+    ...products.map((p) => ({ value: p.id, label: p.name })),
+  ]
+
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-      <Select value={status} onValueChange={(v) => setParam('status', v ?? 'all')}>
-        <SelectTrigger className="w-full sm:w-[180px]">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
+      <Select items={statusItems} value={status} onValueChange={(v) => setParam('status', v ?? 'all')}>
+        <SelectTrigger aria-label="Filter by status" className="w-full sm:w-[180px]">
           <SelectValue placeholder="Status" />
         </SelectTrigger>
         <SelectContent>
@@ -56,12 +74,12 @@ export function LeadsFilters({
         </SelectContent>
       </Select>
 
-      <Select value={rep} onValueChange={(v) => setParam('rep', v ?? 'all')}>
-        <SelectTrigger className="w-full sm:w-[200px]">
-          <SelectValue placeholder="Rep" />
+      <Select items={repItems} value={rep} onValueChange={(v) => setParam('rep', v ?? 'all')}>
+        <SelectTrigger aria-label="Filter by worker" className="w-full sm:w-[200px]">
+          <SelectValue placeholder="Worker" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">All reps</SelectItem>
+          <SelectItem value="all">All workers</SelectItem>
           {reps.map((r) => (
             <SelectItem key={r.id} value={r.id}>
               {r.displayName ?? r.email ?? r.id}
@@ -70,8 +88,8 @@ export function LeadsFilters({
         </SelectContent>
       </Select>
 
-      <Select value={source} onValueChange={(v) => setParam('source', v ?? 'all')}>
-        <SelectTrigger className="w-full sm:w-[160px]">
+      <Select items={sourceItems} value={source} onValueChange={(v) => setParam('source', v ?? 'all')}>
+        <SelectTrigger aria-label="Filter by source" className="w-full sm:w-[160px]">
           <SelectValue placeholder="Source" />
         </SelectTrigger>
         <SelectContent>
@@ -85,8 +103,8 @@ export function LeadsFilters({
       </Select>
 
       {products.length > 0 && (
-        <Select value={product} onValueChange={(v) => setParam('product', v ?? 'all')}>
-          <SelectTrigger className="w-full sm:w-[180px]">
+        <Select items={productItems} value={product} onValueChange={(v) => setParam('product', v ?? 'all')}>
+          <SelectTrigger aria-label="Filter by product" className="w-full sm:w-[180px]">
             <SelectValue placeholder="Product" />
           </SelectTrigger>
           <SelectContent>
@@ -102,7 +120,8 @@ export function LeadsFilters({
 
       <Input
         defaultValue={code}
-        placeholder="Referral code…"
+        placeholder="Referral code"
+        aria-label="Filter by referral code"
         className="w-full font-mono sm:w-[160px]"
         onKeyDown={(e) => {
           if (e.key === 'Enter') setParam('code', (e.target as HTMLInputElement).value.trim())

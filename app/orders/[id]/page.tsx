@@ -17,18 +17,22 @@ import { OrderStatusChanger } from '@/components/orders/order-status-changer'
 import { ReportIssueDialog } from '@/components/issues/report-issue-dialog'
 import { AssignCoachControl } from '@/components/orders/assign-coach-control'
 import { InventoryAttach } from '@/components/inventory/inventory-attach'
+import { PageHeader } from '@/components/page-header'
+import { fmtDate as formatDate } from '@/lib/dates'
+
+const NONE = <span className="text-muted-foreground/60">None</span>
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-4 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="text-right tabular-nums">{value ?? '—'}</span>
+      <span className="text-right tabular-nums">{value ?? NONE}</span>
     </div>
   )
 }
 
-function fmtDate(d: Date | string | null | undefined) {
-  return d ? new Date(d).toLocaleDateString() : '—'
+function fmtDate(d: Date | string | null | undefined): React.ReactNode {
+  return d ? formatDate(d) : NONE
 }
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -57,18 +61,23 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col items-center gap-3 border-b border-border/60 pb-6 text-center">
-        <Link
-          href="/orders"
-          className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
-        >
-          ← orders
-        </Link>
-        <div className="flex items-center gap-3">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">{order.package}</h1>
-          <OrderStatusBadge status={order.status} />
-        </div>
-      </div>
+      <PageHeader
+        back={{ href: '/orders', label: 'Orders' }}
+        marker="order"
+        title={order.package}
+        meta={
+          <span className="inline-flex flex-wrap items-center justify-center gap-2">
+            <OrderStatusBadge status={order.status} />
+            <span>{formatCents(order.priceCents)}</span>
+            <span>{order.paidAt ? `Paid ${formatDate(order.paidAt)}` : 'Not paid yet'}</span>
+            {order.lead && (
+              <Link href={`/tickets/${order.leadId}`} className="hover:text-foreground hover:underline">
+                DEAL-{order.lead.dealNumber}
+              </Link>
+            )}
+          </span>
+        }
+      />
 
       <div className="flex flex-wrap justify-center gap-4 text-sm text-muted-foreground">
         <span>
@@ -194,7 +203,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           <CardContent>
             <OrderStatusChanger orderId={order.id} status={order.status} />
             <p className="mt-2 text-xs text-muted-foreground">
-              Use “Mark delivered” in Fulfillment to move to delivered (sets warranty).
+              Use &quot;Mark delivered&quot; under Fulfillment once the buyer has it. That also starts the warranty.
             </p>
           </CardContent>
         </Card>
@@ -215,7 +224,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
                       {iss.issueType ? titleCase(iss.issueType) : 'Issue'}
                     </Link>
                     <span className="text-muted-foreground">
-                      {iss.resolvedAt ? 'resolved' : titleCase(iss.replacementStatus)}
+                      {iss.resolvedAt ? 'Resolved' : titleCase(iss.replacementStatus)}
                     </span>
                   </li>
                 ))}

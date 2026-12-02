@@ -4,6 +4,7 @@ import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { syncStripeNow } from '@/lib/actions/sync'
+import { actionErrorMessage } from '@/lib/action-error'
 import { Button } from '@/components/ui/button'
 
 export function SyncStripeButton() {
@@ -21,8 +22,8 @@ export function SyncStripeButton() {
             if (r.error) toast.error(r.error)
             else toast.success(`Synced: ${r.created} new, ${r.updated} updated`)
             router.refresh()
-          } catch {
-            toast.error('Sync failed')
+          } catch (e) {
+            toast.error(actionErrorMessage(e, 'Could not pull new payments from Stripe'))
           }
         })
       }

@@ -2,6 +2,7 @@ import { desc, ne } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { fraudFlags } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { fmtDateTime } from '@/lib/dates'
 import {
   Table,
   TableBody,
@@ -24,7 +25,7 @@ const TYPE_LABEL: Record<string, string> = {
 }
 
 function fmt(d: Date | string) {
-  return new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+  return fmtDateTime(d)
 }
 
 export default async function FraudPage() {
@@ -43,7 +44,7 @@ export default async function FraudPage() {
         meta={`${open.filter((f) => f.status === 'open').length} open`}
       />
 
-      <p className="text-sm text-muted-foreground">
+      <p className="mx-auto max-w-2xl text-center text-sm text-muted-foreground">
         Flags are warnings for review, never automatic bans. Updated daily.
       </p>
 
@@ -73,7 +74,7 @@ export default async function FraudPage() {
                 <TableCell className="text-sm">{f.detail}</TableCell>
                 <TableCell>
                   <span className={f.status === 'open' ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}>
-                    {f.status}
+                    {titleCase(f.status)}
                   </span>
                 </TableCell>
                 <TableCell>{f.status === 'open' ? <FraudActions id={f.id} /> : null}</TableCell>

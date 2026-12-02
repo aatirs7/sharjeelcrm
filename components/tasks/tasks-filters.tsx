@@ -19,19 +19,28 @@ export function TasksFilters({ status, type }: { status: string; type: string })
     const next = new URLSearchParams(params.toString())
     if (value === 'all') next.delete(key)
     else next.set(key, value)
+    next.delete('limit')
     router.push(`/tasks?${next.toString()}`)
   }
 
   const groups = [
-    { key: 'status', value: status, label: 'All statuses', options: taskStatus.enumValues },
-    { key: 'type', value: type, label: 'All types', options: taskType.enumValues },
+    { key: 'status', value: status, label: 'All statuses', aria: 'Filter by status', options: taskStatus.enumValues },
+    { key: 'type', value: type, label: 'All types', aria: 'Filter by task type', options: taskType.enumValues },
   ]
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
       {groups.map((g) => (
-        <Select key={g.key} value={g.value} onValueChange={(v) => setParam(g.key, v ?? 'all')}>
-          <SelectTrigger className="w-full sm:w-[180px]">
+        <Select
+          key={g.key}
+          items={[
+            { value: 'all', label: g.label },
+            ...g.options.map((o) => ({ value: o, label: titleCase(o) })),
+          ]}
+          value={g.value}
+          onValueChange={(v) => setParam(g.key, v ?? 'all')}
+        >
+          <SelectTrigger aria-label={g.aria} className="w-full sm:w-[180px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

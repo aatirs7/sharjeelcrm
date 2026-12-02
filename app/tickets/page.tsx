@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { and, desc, eq, ilike } from 'drizzle-orm'
+import { and, desc, eq, ilike, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   leads,
@@ -22,18 +22,27 @@ import { LeadsFilters } from '@/components/leads/leads-filters'
 import { LeadQuickAdd } from '@/components/leads/lead-quick-add'
 import { TicketTypeTabs } from '@/components/tickets/type-tabs'
 import { PageHeader } from '@/components/page-header'
+import { ShowMore } from '@/components/show-more'
 import { getSession } from '@/lib/auth'
-
-function fmtCreated(d: Date | string) {
-  return new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-}
+import { fmtDateTime } from '@/lib/dates'
+import { parseLimit, showingMeta } from '@/lib/list-limit'
 
 export default async function TicketsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; rep?: string; code?: string; type?: string; source?: string; product?: string }>
+  searchParams: Promise<{
+    status?: string
+    rep?: string
+    code?: string
+    type?: string
+    source?: string
+    product?: string
+    limit?: string
+  }>
 }) {
-  const { status, rep, code, type, source, product } = await searchParams
+  const params = await searchParams
+  const { status, rep, code, type, source, product } = params
+  const limit = parseLimit(params.limit)
   const session = await getSession()
   const isWorker = session?.role === 'worker'
 
@@ -53,12 +62,15 @@ export default async function TicketsPage({
   if (product) conditions.push(eq(leads.productId, product))
   if (code) conditions.push(ilike(leads.referralCode, `%${code}%`))
 
-  const [rows, repList, productList] = await Promise.all([
+  const where = conditions.length ? and(...conditions) : undefined
+
+  const [rows, [{ total }], repList, productList] = await Promise.all([
     db.query.leads.findMany({
-      where: conditions.length ? and(...conditions) : undefined,
+      where,
       orderBy: [desc(leads.createdAt)],
-      with: { assignedRep: true },
+      limit,
     }),
+    db.select({ total: sql<number>`count(*)::int` }).from(leads).where(where),
     db.select().from(reps),
     db.select({ id: products.id, name: products.name }).from(products),
   ])
@@ -68,7 +80,7 @@ export default async function TicketsPage({
       <PageHeader
         marker="tickets"
         title="Tickets"
-        meta={`${rows.length} shown`}
+        meta={showingMeta(rows.length, total)}
         action={<LeadQuickAdd reps={repList} />}
       />
 
@@ -109,7 +121,7 @@ export default async function TicketsPage({
               </TableRow>
             )}
             {rows.map((lead) => (
-              <TableRow key={lead.id} className="cursor-pointer">
+              <TableRow key={lead.id}>
                 <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                   <Link href={`/tickets/${lead.id}`} className="block hover:underline">
                     DEAL-{lead.dealNumber}
@@ -124,7 +136,7 @@ export default async function TicketsPage({
                   {lead.ticketType ? (
                     <TicketTypeBadge type={lead.ticketType} />
                   ) : (
-                    <span className="text-muted-foreground">—</span>
+                    <span className="text-muted-foreground/60">None</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -136,23 +148,25 @@ export default async function TicketsPage({
                   {lead.referralCode ? (
                     <span className="rounded bg-muted px-1.5 py-0.5">{lead.referralCode}</span>
                   ) : (
-                    <span className="text-muted-foreground">—</span>
+                    <span className="text-muted-foreground/60">None</span>
                   )}
                 </TableCell>
                 <TableCell className="max-w-[180px] truncate text-xs text-muted-foreground">
-                  {lead.email ?? <span className="text-muted-foreground/50">—</span>}
+                  {lead.email ?? <span className="text-muted-foreground/60">None</span>}
                 </TableCell>
                 <TableCell className="max-w-[240px] truncate text-muted-foreground">
-                  {lead.interest ?? '—'}
+                  {lead.interest ?? <span className="text-muted-foreground/60">None</span>}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
-                  {fmtCreated(lead.createdAt)}
+                  {fmtDateTime(lead.createdAt)}
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
+
+      <ShowMore path="/tickets" params={params} limit={limit} total={total} />
     </div>
   )
 }

@@ -20,9 +20,10 @@ export default async function PermissionsPage() {
   return (
     <div className="space-y-5">
       <PageHeader marker="permissions" title="Permissions" meta="what each role can access" />
-      <p className="text-sm text-muted-foreground">
-        Owner always has everything. Toggle capabilities for Admin and Manager. A dash means the role
-        never had that capability. Workers handle deals only; coaches are scoped to their own view.
+      <p className="mx-auto max-w-2xl text-center text-sm text-muted-foreground">
+        The owner always has everything. Tick or untick what Admins and Managers can do. &quot;Not
+        available&quot; means that role never had it. Workers handle deals only, and coaches only see
+        their own page.
       </p>
 
       <div className="overflow-x-auto rounded-xl border bg-card">

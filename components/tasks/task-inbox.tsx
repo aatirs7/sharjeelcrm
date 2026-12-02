@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { tasks } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { fmtDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { TaskRowActions } from '@/components/tasks/task-row-actions'
@@ -12,7 +13,7 @@ function formatDue(dueAt: Date | string | null) {
   if (!dueAt) return { text: 'No due date', overdue: false }
   const d = new Date(dueAt)
   const overdue = d.getTime() < Date.now()
-  const text = `Due ${d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${overdue ? ' · overdue' : ''}`
+  const text = `Due ${fmtDateTime(d)}${overdue ? ' · overdue' : ''}`
   return { text, overdue }
 }
 

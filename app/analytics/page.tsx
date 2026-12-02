@@ -3,18 +3,19 @@ import { formatCents } from '@/lib/money'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { PageHeader, SectionLabel } from '@/components/page-header'
 import { Card, CardContent } from '@/components/ui/card'
+import { titleCase } from '@/lib/labels'
 
 export const dynamic = 'force-dynamic'
 
-function BarList({ bars, money = true }: { bars: Bar[]; money?: boolean }) {
+function BarList({ bars, money = true, empty }: { bars: Bar[]; money?: boolean; empty: string }) {
   const max = Math.max(1, ...bars.map((b) => b.value))
-  if (bars.length === 0) return <p className="text-sm text-muted-foreground">No data yet.</p>
+  if (bars.length === 0) return <p className="text-center text-sm text-muted-foreground">{empty}</p>
   return (
     <div className="space-y-2.5">
       {bars.map((b) => (
         <div key={b.label} className="space-y-1">
           <div className="flex items-baseline justify-between gap-3 text-sm">
-            <span className="truncate font-medium capitalize">{b.label}</span>
+            <span className="truncate font-medium">{b.label}</span>
             <span className="shrink-0 tabular-nums">
               {money ? formatCents(b.value) : b.value}
               {b.sub && <span className="ml-2 text-xs text-muted-foreground">{b.sub}</span>}
@@ -61,7 +62,7 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
-      <PageHeader marker="analytics" title="Analytics" meta="performance breakdowns" />
+      <PageHeader marker="analytics" title="Analytics" meta="Performance breakdowns" />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <MetricCard label="Avg order value" value={formatCents(a.avgOrderValueCents)} />
@@ -79,7 +80,7 @@ export default async function AnalyticsPage() {
           <SectionLabel>sales by product</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.salesByProduct} />
+              <BarList bars={a.salesByProduct} empty="No paid sales yet, so nothing to split by product." />
             </CardContent>
           </Card>
         </div>
@@ -87,7 +88,7 @@ export default async function AnalyticsPage() {
           <SectionLabel>sales by worker</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.salesByWorker} />
+              <BarList bars={a.salesByWorker} empty="No sales from claimed deals yet." />
             </CardContent>
           </Card>
         </div>
@@ -95,7 +96,7 @@ export default async function AnalyticsPage() {
           <SectionLabel>revenue by coach</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.revenueByCoach} />
+              <BarList bars={a.revenueByCoach} empty="No coach has brought in a sale yet." />
             </CardContent>
           </Card>
         </div>
@@ -103,7 +104,11 @@ export default async function AnalyticsPage() {
           <SectionLabel>lost-deal reasons</SectionLabel>
           <Card>
             <CardContent className="py-5">
-              <BarList bars={a.lostReasons} money={false} />
+              <BarList
+                bars={a.lostReasons.map((b) => ({ ...b, label: titleCase(b.label) }))}
+                money={false}
+                empty="No deals have been lost with a reason yet."
+              />
             </CardContent>
           </Card>
         </div>

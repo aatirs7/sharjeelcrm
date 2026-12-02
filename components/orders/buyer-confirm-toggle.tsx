@@ -4,6 +4,7 @@ import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { setBuyerConfirmed } from '@/lib/actions/orders'
+import { fmtDate } from '@/lib/dates'
 import { Button } from '@/components/ui/button'
 
 export function BuyerConfirmToggle({
@@ -36,7 +37,7 @@ export function BuyerConfirmToggle({
         <span className="text-muted-foreground">Buyer confirmed</span>{' '}
         <span className={confirmed ? 'text-emerald-600 dark:text-emerald-400' : ''}>
           {confirmed
-            ? `Yes${confirmedAt ? ` · ${new Date(confirmedAt).toLocaleDateString()}` : ''}`
+            ? `Yes${confirmedAt ? ` · ${fmtDate(confirmedAt)}` : ''}`
             : 'No'}
         </span>
       </div>

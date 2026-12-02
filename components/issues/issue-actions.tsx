@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { updateIssue, resolveIssue, reopenIssue } from '@/lib/actions/issues'
 import { replacementStatus } from '@/lib/db/schema'
 import { titleCase } from '@/lib/labels'
+import { actionErrorMessage } from '@/lib/action-error'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -27,14 +28,14 @@ export function IssueActions({
   const router = useRouter()
   const [pending, startTransition] = useTransition()
 
-  function run(fn: () => Promise<void>, msg: string) {
+  function run(fn: () => Promise<void>, msg: string, failed: string) {
     startTransition(async () => {
       try {
         await fn()
         toast.success(msg)
         router.refresh()
-      } catch {
-        toast.error('Action failed')
+      } catch (e) {
+        toast.error(actionErrorMessage(e, failed))
       }
     })
   }
@@ -42,17 +43,19 @@ export function IssueActions({
   return (
     <div className="flex items-center justify-end gap-2">
       <Select
+        items={replacementStatus.enumValues.map((r) => ({ value: r, label: titleCase(r) }))}
         value={repl}
         disabled={pending || resolved}
         onValueChange={(v) =>
           v &&
           run(
             () => updateIssue(issueId, { replacementStatus: v as (typeof replacementStatus.enumValues)[number] }),
-            'Replacement updated'
+            'Replacement updated',
+            'Could not change the replacement status'
           )
         }
       >
-        <SelectTrigger className="w-[150px]" size="sm">
+        <SelectTrigger aria-label="Replacement status" className="w-[150px]" size="sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -64,11 +67,11 @@ export function IssueActions({
         </SelectContent>
       </Select>
       {resolved ? (
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => reopenIssue(issueId), 'Reopened')}>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => reopenIssue(issueId), 'Issue reopened', 'Could not reopen the issue')}>
           Reopen
         </Button>
       ) : (
-        <Button size="sm" disabled={pending} onClick={() => run(() => resolveIssue(issueId), 'Resolved')}>
+        <Button size="sm" disabled={pending} onClick={() => run(() => resolveIssue(issueId), 'Issue resolved', 'Could not resolve the issue')}>
           Resolve
         </Button>
       )}

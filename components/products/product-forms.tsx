@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createProduct, updateProduct } from '@/lib/actions/products'
+import { actionErrorMessage } from '@/lib/action-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -101,9 +102,10 @@ export function ToggleActive({ id, active }: { id: string; active: boolean }) {
         startTransition(async () => {
           try {
             await updateProduct(id, { active: !active })
+            toast.success(active ? 'Product hidden from sale' : 'Product back on sale')
             router.refresh()
-          } catch {
-            toast.error('Could not update')
+          } catch (e) {
+            toast.error(actionErrorMessage(e, active ? 'Could not deactivate the product' : 'Could not activate the product'))
           }
         })
       }

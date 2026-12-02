@@ -4,6 +4,7 @@ import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { setFraudStatus } from '@/lib/actions/fraud'
+import { actionErrorMessage } from '@/lib/action-error'
 import { Button } from '@/components/ui/button'
 
 export function FraudActions({ id }: { id: string }) {
@@ -13,9 +14,12 @@ export function FraudActions({ id }: { id: string }) {
     startTransition(async () => {
       try {
         await setFraudStatus(id, status)
+        toast.success(status === 'reviewed' ? 'Marked as reviewed' : 'Flag dismissed')
         router.refresh()
-      } catch {
-        toast.error('Could not update')
+      } catch (e) {
+        toast.error(
+          actionErrorMessage(e, status === 'reviewed' ? 'Could not mark the flag as reviewed' : 'Could not dismiss the flag')
+        )
       }
     })
   return (

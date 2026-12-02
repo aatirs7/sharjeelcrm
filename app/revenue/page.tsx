@@ -29,6 +29,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Card, CardContent } from '@/components/ui/card'
+import { fmtDateTime } from '@/lib/dates'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,13 +61,7 @@ const WINDOW_LABEL: Record<Period, string> = {
 }
 
 function fmtWhen(iso: string) {
-  return new Date(iso).toLocaleString('en-US', {
-    timeZone: 'America/New_York',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
+  return fmtDateTime(iso)
 }
 
 /**

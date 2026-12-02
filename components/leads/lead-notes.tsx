@@ -31,7 +31,7 @@ export function LeadNotes({ leadId, notes }: { leadId: string; notes: string }) 
         value={value}
         onChange={(e) => setValue(e.target.value)}
         rows={5}
-        placeholder="Add notes about this lead…"
+        placeholder="Add notes about this deal…"
       />
       <div className="flex justify-end">
         <Button size="sm" onClick={save} disabled={!dirty || pending}>
