@@ -52,15 +52,7 @@ export default async function DashboardPage({
       <PageHeader
         marker={t('overview')}
         title={t('Dashboard')}
-        meta={
-          rep
-            ? t('Signed in as {name} · {range}', {
-                name: rep.displayName ?? rep.email ?? rep.id,
-                range: t(m.rangeLabel),
-              })
-            : t(m.rangeLabel)
-        }
-        action={<PeriodToggle period={period} />}
+        meta={rep ? t('Signed in as {name}', { name: rep.displayName ?? rep.email ?? rep.id }) : undefined}
       />
 
       {/* Today */}
@@ -76,6 +68,12 @@ export default async function DashboardPage({
       </div>
 
       {isAdmin && blitz && <BlitzBalance totals={blitz} b={blitzBalance} />}
+
+      {/* Everything below follows the week / month toggle. */}
+      <div className="flex flex-col items-center gap-2 border-t border-border/60 pt-8">
+        <PeriodToggle period={period} keepScroll />
+        <span className="font-mono text-xs text-muted-foreground">{t('Below: {range}', { range: t(m.rangeLabel).toLowerCase() })}</span>
+      </div>
 
       {/* Revenue / sales */}
       <div className="space-y-3">

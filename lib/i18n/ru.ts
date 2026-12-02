@@ -1234,4 +1234,6 @@ export const RU: Record<string, string> = {
   "Outreach": "Поиск партнёров",
   "Coach posts": "Публикации коучей",
   "Money": "Финансы",
+  "Signed in as {name}": "Вы вошли как {name}",
+  "Below: {range}": "Ниже: {range}",
 }

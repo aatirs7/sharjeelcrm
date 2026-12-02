@@ -18,10 +18,13 @@ export function PeriodToggle({
   period,
   basePath = "/",
   options = DEFAULT_OPTIONS as readonly { value: string; label: string }[],
+  keepScroll = false,
 }: {
   period: string;
   basePath?: string;
   options?: readonly { value: string; label: string }[];
+  /** Stay where you are on the page when switching (for toggles placed lower down). */
+  keepScroll?: boolean;
 }) {
   const t = useT();
   return (
@@ -30,6 +33,7 @@ export function PeriodToggle({
         <Link
           key={o.value}
           href={`${basePath}?period=${o.value}`}
+          scroll={!keepScroll}
           className={cn(
             "rounded-[6px] px-3 py-1 text-[11px] uppercase tracking-[0.14em] transition-colors",
             period === o.value
