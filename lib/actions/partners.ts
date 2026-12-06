@@ -6,6 +6,7 @@ import { db } from '../db'
 import {
   coaches,
   partnerContent,
+  partnerFiles,
   partnerNotes,
   partnerProfiles,
   partnerResources,
@@ -21,6 +22,7 @@ import { normaliseContentUrl, partnerRows, PLATFORMS } from '../partners/core'
 import { REWARD_STATUS } from '../partners/labels'
 import { draftPartnerMessage, MESSAGE_KINDS, type MessageKind } from '../partners/ai'
 import { opsAiAvailable } from '../ops/assistant-access'
+import { AGREEMENT_FILE_MAX, AGREEMENT_FILE_TYPES, agreementDocument, recordAgreementVersion } from '../partners/agreement'
 
 /**
  * Partner Hub actions. Staff actions check the 'partners' capability here
@@ -98,6 +100,8 @@ export interface ProfileInput {
   nextFollowUp?: string
   specialTerms?: string
   agreementText?: string
+  scheduleA?: string
+  amendmentNote?: string // why the agreement changed, kept with the version
   commissionDollars?: string // per-sale commission, blank = default $100
 }
 
@@ -154,6 +158,7 @@ export async function savePartnerProfile(coachId: string, input: ProfileInput): 
     nextFollowUp: dateOrNull(input.nextFollowUp),
     specialTerms: clip(input.specialTerms, 2000),
     agreementText: clip(input.agreementText, 20000),
+    scheduleA: clip(input.scheduleA, 10000),
   }
   await db.update(partnerProfiles).set(values).where(eq(partnerProfiles.coachId, coachId))
 
@@ -163,8 +168,10 @@ export async function savePartnerProfile(coachId: string, input: ProfileInput): 
     await note(coachId, 'contract', `Commission per sale changed from ${coach.commissionCents == null ? '$100 (default)' : `$${(coach.commissionCents / 100).toFixed(2)}`} to ${cents == null ? '$100 (default)' : `$${(cents / 100).toFixed(2)}`}. Applies to new sales.`, who.name)
     await logAudit({ action: 'partner.commission', entity: 'coach', entityRef: coach.promoCode ?? coach.name, summary: `Commission per sale set to ${cents == null ? 'default' : `$${(cents / 100).toFixed(2)}`}` })
   }
-  if (before && before.agreementText !== values.agreementText && values.agreementText) {
-    await note(coachId, 'contract', 'Agreement text updated.', who.name)
+  const version = await recordAgreementVersion(coachId, who.name, clip(input.amendmentNote, 500))
+  if (version) {
+    const why = clip(input.amendmentNote, 500)
+    await note(coachId, 'contract', `Agreement saved as version ${version}${why ? `: ${why}` : '.'}`, who.name)
   }
   await logAudit({ action: 'partner.profile', entity: 'coach', entityRef: coach.promoCode ?? coach.name, summary: `Updated partner profile for ${coach.name}` })
   done(coachId)
@@ -441,16 +448,67 @@ export async function acceptMyAgreement(): Promise<Result> {
   const coachId = await getCurrentCoachId()
   if (!coachId) return { ok: false, error: t('Please sign in again.') }
   const p = await db.query.partnerProfiles.findFirst({ where: eq(partnerProfiles.coachId, coachId) })
-  if (!p?.agreementText) return { ok: false, error: t('There is no agreement to accept yet.') }
+  const doc = agreementDocument(p)
+  if (!doc) return { ok: false, error: t('There is no agreement to accept yet.') }
   await db
     .update(partnerProfiles)
-    .set({ agreementAcceptedAt: new Date(), agreementAcceptedText: p.agreementText })
+    .set({ agreementAcceptedAt: new Date(), agreementAcceptedText: doc })
     .where(eq(partnerProfiles.coachId, coachId))
-  await note(coachId, 'contract', 'Partner accepted the agreement.', 'partner')
+  await note(coachId, 'contract', `Partner accepted the agreement${p?.agreementVersion ? ` (version ${p.agreementVersion})` : ''}.`, 'partner')
   done(coachId)
   return { ok: true, message: t('Thanks, your acceptance is recorded.') }
 }
 
+
+/** Real file signatures, so a renamed file can't pass as a PDF. */
+function sniff(b: Buffer): string | null {
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf'
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  return null
+}
+
+/** Attach the signed agreement (PDF, Word, PNG or JPG, up to 3 MB). Each upload becomes a new version. */
+export async function uploadAgreementFile(coachId: string, formData: FormData): Promise<Result> {
+  const t = await getT()
+  const who = await staff()
+  if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
+  const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId) })
+  if (!coach) return { ok: false, error: t('Partner not found.') }
+  const file = formData.get('file')
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: t('Choose a file first.') }
+  if (file.size > AGREEMENT_FILE_MAX) return { ok: false, error: t('Files can be up to 3 MB.') }
+  const bytes = Buffer.from(await file.arrayBuffer())
+  const mime = sniff(bytes)
+  if (!mime || !AGREEMENT_FILE_TYPES[mime]) return { ok: false, error: t('Upload a PDF, Word, PNG or JPG file.') }
+  const ext = AGREEMENT_FILE_TYPES[mime]
+  const base = (file.name || 'agreement').replace(/\.[^.]*$/, '').replace(/[^\w .()-]+/g, '').trim().slice(0, 80) || 'agreement'
+  const note2 = clip(formData.get('note'), 500)
+  await ensureProfile(coachId)
+  const [row] = await db
+    .insert(partnerFiles)
+    .values({ coachId, fileName: `${base}.${ext}`, mimeType: mime, sizeBytes: bytes.length, dataB64: bytes.toString('base64'), uploadedBy: who.name })
+    .returning({ id: partnerFiles.id, fileName: partnerFiles.fileName })
+  await db.update(partnerProfiles).set({ agreementFileId: row.id }).where(eq(partnerProfiles.coachId, coachId))
+  const version = await recordAgreementVersion(coachId, who.name, note2 ?? `File uploaded: ${row.fileName}`)
+  await note(coachId, 'contract', `Agreement file uploaded: ${row.fileName}${version ? ` (version ${version})` : ''}.`, who.name)
+  await logAudit({ action: 'partner.agreement_file', entity: 'coach', entityRef: coach.promoCode ?? coach.name, summary: `Uploaded agreement file ${row.fileName}` })
+  done(coachId)
+  return { ok: true, message: t('Uploaded.') }
+}
+
+/** Detach the agreement file. The file itself stays, linked from the version history. */
+export async function removeAgreementFile(coachId: string): Promise<Result> {
+  const t = await getT()
+  const who = await staff()
+  if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
+  await db.update(partnerProfiles).set({ agreementFileId: null }).where(eq(partnerProfiles.coachId, coachId))
+  const version = await recordAgreementVersion(coachId, who.name, 'File removed')
+  if (version) await note(coachId, 'contract', `Agreement file removed (version ${version}).`, who.name)
+  done(coachId)
+  return { ok: true, message: t('Removed.') }
+}
 
 // ---------------------------------------------------------------- AI message drafts
 

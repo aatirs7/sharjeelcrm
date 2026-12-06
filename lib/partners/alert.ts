@@ -9,6 +9,7 @@ const LABEL: Record<AttentionKind, string> = {
   reward_ready: 'Rewards ready to approve',
   contract_expired: 'Agreements ended',
   contract_ending: 'Agreements ending this week',
+  contract_review: 'Agreement reviews due',
   follow_up_due: 'Follow-ups due',
   behind_on_content: 'Behind on monthly videos',
   no_content: 'No video in 14 days',

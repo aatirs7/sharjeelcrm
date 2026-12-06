@@ -920,6 +920,9 @@ export const partnerProfiles = pgTable('partner_profiles', {
   nextReview: date('next_review'),
   specialTerms: text('special_terms'),
   agreementText: text('agreement_text'),
+  scheduleA: text('schedule_a'), // commission, content and reward terms that sit under the agreement
+  agreementFileId: uuid('agreement_file_id'), // signed copy, partner_files
+  agreementVersion: integer('agreement_version').notNull().default(0),
   agreementAcceptedAt: timestamp('agreement_accepted_at', { withTimezone: true }),
   agreementAcceptedText: text('agreement_accepted_text'), // exactly what they accepted
   lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
@@ -927,6 +930,42 @@ export const partnerProfiles = pgTable('partner_profiles', {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
+
+/** Uploaded agreement files (signed PDFs, scans). Kept in the database, base64, max 3 MB. */
+export const partnerFiles = pgTable('partner_files', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  coachId: uuid('coach_id')
+    .notNull()
+    .references(() => coaches.id),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  dataB64: text('data_b64').notNull(),
+  uploadedBy: text('uploaded_by').notNull(),
+  createdAt: createdAt(),
+})
+
+/** Every saved change to a partner's agreement, Schedule A, dates or file. Never edited or deleted. */
+export const partnerAgreementVersions = pgTable(
+  'partner_agreement_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    coachId: uuid('coach_id')
+      .notNull()
+      .references(() => coaches.id),
+    version: integer('version').notNull(),
+    agreementText: text('agreement_text'),
+    scheduleA: text('schedule_a'),
+    specialTerms: text('special_terms'),
+    contractStart: date('contract_start'),
+    contractEnd: date('contract_end'),
+    fileId: uuid('file_id'),
+    changeNote: text('change_note'),
+    createdBy: text('created_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('partner_agreement_versions_coach_version_unique').on(t.coachId, t.version)],
+)
 
 export const partnerContent = pgTable(
   'partner_content',

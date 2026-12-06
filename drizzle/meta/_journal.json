@@ -218,6 +218,13 @@
       "when": 1796518158231,
       "tag": "0030_payout_paid_by",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796518686453,
+      "tag": "0031_agreement_versions",
+      "breakpoints": true
     }
   ]
 }

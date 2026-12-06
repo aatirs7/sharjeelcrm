@@ -146,6 +146,7 @@ export interface PartnerRow {
   rewardEligible: boolean
   linkInBio: string
   contractEnd: string | null
+  nextReview: string | null
   nextFollowUp: string | null
   lastContactAt: Date | null
   commissionPerSaleCents: number
@@ -242,6 +243,7 @@ export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
       rewardEligible: !!p?.rewardEligible,
       linkInBio: p?.linkInBioStatus ?? 'not_required',
       contractEnd: p?.contractEnd ?? null,
+      nextReview: p?.nextReview ?? null,
       nextFollowUp: p?.nextFollowUp ?? null,
       lastContactAt: p?.lastContactAt ?? null,
       commissionPerSaleCents: c.commissionCents ?? 10000,
@@ -259,6 +261,7 @@ export type AttentionKind =
   | 'top_performer'
   | 'contract_ending'
   | 'contract_expired'
+  | 'contract_review'
   | 'link_missing'
   | 'follow_up_due'
 
@@ -297,6 +300,10 @@ export function attentionFor(rows: PartnerRow[], now = new Date()): Attention[] 
       const left = Math.ceil((new Date(`${r.contractEnd}T12:00:00Z`).getTime() - now.getTime()) / DAY)
       if (left < 0) a('contract_expired', 'Agreement ended {days} days ago', 4, { days: -left })
       else if (left <= 7) a('contract_ending', 'Agreement ends in {days} days', 4, { days: left })
+    }
+    if (r.nextReview) {
+      const left = Math.ceil((new Date(`${r.nextReview}T12:00:00Z`).getTime() - now.getTime()) / DAY)
+      if (left <= 7) a('contract_review', left < 0 ? 'Agreement review was due {date}' : 'Agreement review due {date}', 4, { date: r.nextReview })
     }
     if (r.requirement > 0) {
       const expected = Math.floor((r.requirement * day) / days)

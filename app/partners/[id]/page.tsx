@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { coaches, leads, partnerContent, partnerNotes, partnerProfiles, partnerRewards, partnerTasks, reps } from '@/lib/db/schema'
+import { coaches, leads, partnerAgreementVersions, partnerContent, partnerFiles, partnerNotes, partnerProfiles, partnerRewards, partnerTasks, reps } from '@/lib/db/schema'
 import { attentionFor, nyMonth, partnerRows } from '@/lib/partners/core'
 import { statusLabel, tierLabel, REWARD_STATUS } from '@/lib/partners/labels'
 import { getT } from '@/lib/i18n/server'
@@ -18,6 +18,8 @@ import { TaskBoard } from '@/components/partners/task-board'
 import { AccessButtons, AddContentForm, MessageDrafter, NoteForm } from '@/components/partners/partner-actions'
 import { cn } from '@/lib/utils'
 import { partnerTrend } from '@/lib/partners/trend'
+import { agreementDocument } from '@/lib/partners/agreement'
+import { AgreementFile } from '@/components/partners/agreement-file'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +43,16 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
     opsAiAvailable(),
     partnerTrend(id),
   ])
+  const [versions, files] = await Promise.all([
+    db.select().from(partnerAgreementVersions).where(eq(partnerAgreementVersions.coachId, id)).orderBy(desc(partnerAgreementVersions.version)).limit(30),
+    db
+      .select({ id: partnerFiles.id, fileName: partnerFiles.fileName, sizeBytes: partnerFiles.sizeBytes, createdAt: partnerFiles.createdAt })
+      .from(partnerFiles)
+      .where(eq(partnerFiles.coachId, id)),
+  ])
+  const fileById = new Map(files.map((f) => [f.id, f]))
+  const currentFile = profile?.agreementFileId ? fileById.get(profile.agreementFileId) ?? null : null
+  const doc = agreementDocument(profile)
   const r = rows.find((x) => x.id === id)!
   const attention = attentionFor([r])
   const staff = staffRows.map((s) => ({ id: s.id, name: s.name ?? s.id }))
@@ -124,6 +136,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
                 nextFollowUp: profile?.nextFollowUp ?? '',
                 specialTerms: profile?.specialTerms ?? '',
                 agreementText: profile?.agreementText ?? '',
+                scheduleA: profile?.scheduleA ?? '',
                 commissionDollars: coach.commissionCents != null ? (coach.commissionCents / 100).toString() : '',
               }}
             />
@@ -203,14 +216,56 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
           </section>
 
           <section className="space-y-2 rounded-xl border bg-card p-5">
-            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('agreement')}</div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+              {t('agreement')}
+              {profile?.agreementVersion ? ` · v${profile.agreementVersion}` : ''}
+            </div>
             {profile?.agreementAcceptedAt ? (
               <p className="text-sm">
                 {t('Accepted by the partner on {date}.', { date: fmtDateTime(profile.agreementAcceptedAt) })}
-                {profile.agreementAcceptedText !== profile.agreementText && <span className="block text-amber-600">{t('The text has changed since they accepted it.')}</span>}
+                {profile.agreementAcceptedText !== doc && <span className="block text-amber-600">{t('The text has changed since they accepted it.')}</span>}
               </p>
             ) : (
-              <p className="text-sm text-muted-foreground">{profile?.agreementText ? t('Not accepted yet.') : t('No agreement written yet.')}</p>
+              <p className="text-sm text-muted-foreground">{doc ? t('Not accepted yet.') : t('No agreement written yet.')}</p>
+            )}
+            <AgreementFile coachId={id} file={currentFile ? { id: currentFile.id, name: currentFile.fileName, size: currentFile.sizeBytes } : null} />
+            {versions.length > 0 && (
+              <div className="space-y-1.5 border-t pt-3">
+                <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{t('version history')}</div>
+                {versions.map((ver) => {
+                  const f = ver.fileId ? fileById.get(ver.fileId) : null
+                  return (
+                    <details key={ver.id} className="text-sm">
+                      <summary className="cursor-pointer">
+                        v{ver.version} · {fmtDateTime(ver.createdAt)} · {ver.createdBy}
+                        {ver.changeNote ? <span className="text-muted-foreground"> · {ver.changeNote}</span> : null}
+                      </summary>
+                      <div className="mt-2 space-y-2 rounded-lg bg-muted/50 p-3 text-xs">
+                        <p>
+                          {t('Term')}: {ver.contractStart ? fmtDate(ver.contractStart) : '?'} {t('to')} {ver.contractEnd ? fmtDate(ver.contractEnd) : t('open ended')}
+                        </p>
+                        {f && (
+                          <p>
+                            {t('File')}:{' '}
+                            <a className="underline" href={`/api/partners/files/${f.id}`}>
+                              {f.fileName}
+                            </a>
+                          </p>
+                        )}
+                        {ver.specialTerms && <p className="whitespace-pre-wrap">{t('Special terms')}: {ver.specialTerms}</p>}
+                        {ver.agreementText && <div className="max-h-48 overflow-y-auto whitespace-pre-wrap">{ver.agreementText}</div>}
+                        {ver.scheduleA && (
+                          <div className="max-h-48 overflow-y-auto whitespace-pre-wrap">
+                            <span className="font-medium">{t('Schedule A')}</span>
+                            {'\n'}
+                            {ver.scheduleA}
+                          </div>
+                        )}
+                      </div>
+                    </details>
+                  )
+                })}
+              </div>
             )}
           </section>
 

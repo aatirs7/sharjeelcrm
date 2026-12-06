@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Agreement files (up to 3 MB) are uploaded through a server action.
+    serverActions: { bodySizeLimit: "4mb" },
+  },
   async redirects() {
     // Leads were renamed to Tickets — keep old links working.
     return [

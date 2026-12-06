@@ -29,7 +29,10 @@ export function ProfileForm({ coachId, initial, staff, canEditCommission }: { co
   const save = () =>
     start(async () => {
       const r = await savePartnerProfile(coachId, canEditCommission ? v : { ...v, commissionDollars: initial.commissionDollars })
-      if (r.ok) toast.success(r.message ?? t('Saved.'))
+      if (r.ok) {
+        toast.success(r.message ?? t('Saved.'))
+        set('amendmentNote', '')
+      }
       else toast.error(r.error)
       router.refresh()
     })
@@ -119,7 +122,7 @@ export function ProfileForm({ coachId, initial, staff, canEditCommission }: { co
           </label>
           <label className={label}>
             <span>{t('Next review')}</span>
-            <input className={field} type="date" value={v.nextReview ?? ''} onChange={(e) => set('nextReview', e.target.value)} />
+            <input className={field} type="date" value={v.nextReview ?? ''} onChange={(e) => set('nextReview', e.target.value)} title={t('Shows in needs attention from 7 days before. Move it forward after each review.')} />
           </label>
           <label className={label}>
             <span>{t('Agreement start')}</span>
@@ -219,6 +222,13 @@ export function ProfileForm({ coachId, initial, staff, canEditCommission }: { co
         <div className={head}>{t('partnership agreement')}</div>
         <p className="text-xs text-muted-foreground">{t('The partner reads and accepts this in their portal. The exact text and time they accept are kept.')}</p>
         <Textarea rows={8} value={v.agreementText ?? ''} onChange={(e) => set('agreementText', e.target.value)} className="text-sm" />
+        <div className={head}>{t('schedule a')}</div>
+        <p className="text-xs text-muted-foreground">{t('Commission, content and reward terms for this partner. Shown under the agreement and accepted with it.')}</p>
+        <Textarea rows={5} value={v.scheduleA ?? ''} onChange={(e) => set('scheduleA', e.target.value)} className="text-sm" />
+        <label className={label}>
+          <span>{t('What changed (optional, kept with the version)')}</span>
+          <input className={field} value={v.amendmentNote ?? ''} maxLength={500} onChange={(e) => set('amendmentNote', e.target.value)} placeholder={t('e.g. Commission raised to $150 from January')} />
+        </label>
       </section>
 
       <Button onClick={save} disabled={pending}>

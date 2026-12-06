@@ -8,6 +8,7 @@ import { RESOURCE_KINDS } from './resource-manager'
 import { SectionLabel } from '@/components/page-header'
 import { AcceptAgreement, MyLinksForm, SubmitContentForm } from './portal-forms'
 import { cn } from '@/lib/utils'
+import { agreementDocument } from '@/lib/partners/agreement'
 
 /**
  * The partner's side of the Partner Hub, shown on their own dashboard
@@ -114,7 +115,18 @@ export async function PartnerPortal({ coachId }: { coachId: string }) {
           {profile?.agreementText ? (
             <>
               <div className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3">{profile.agreementText}</div>
-              {profile.agreementAcceptedAt && profile.agreementAcceptedText === profile.agreementText ? (
+              {profile.scheduleA && (
+                <>
+                  <p className="font-medium">{t('Schedule A')}</p>
+                  <div className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3">{profile.scheduleA}</div>
+                </>
+              )}
+              {profile.agreementFileId && (
+                <a className="block underline" href={`/api/partners/files/${profile.agreementFileId}`}>
+                  {t('Download the signed copy')}
+                </a>
+              )}
+              {profile.agreementAcceptedAt && profile.agreementAcceptedText === agreementDocument(profile) ? (
                 <p className="text-emerald-700 dark:text-emerald-300">{t('You accepted this agreement.')}</p>
               ) : (
                 <AcceptAgreement />
