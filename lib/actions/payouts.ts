@@ -24,7 +24,7 @@ export interface PayoutInput {
  * (or null when there is nothing to pay).
  */
 export async function payoutCoach(coachId: string, input: PayoutInput = {}): Promise<string | null> {
-  await requireCapability('payouts')
+  const rep = await requireCapability('payouts')
   const now = new Date()
   const periodStart = new Date(now.getTime() - 7 * DAY)
 
@@ -45,6 +45,7 @@ export async function payoutCoach(coachId: string, input: PayoutInput = {}): Pro
       method: input.method?.trim() || null,
       transactionRef: input.transactionRef?.trim() || null,
       notes: input.notes?.trim() || null,
+      paidBy: rep.displayName ?? rep.id,
     })
     .returning()
   const approved = await db

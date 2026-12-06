@@ -25,6 +25,7 @@ export interface PayoutHistoryRow {
   paidAt: Date | null
   method: string | null
   transactionRef: string | null
+  paidBy: string | null
 }
 
 /** Per-coach payable/held/paid totals from the commission ledger. */
@@ -71,6 +72,7 @@ export async function getPayoutSummary(): Promise<{
     paidAt: p.paidAt,
     method: p.method,
     transactionRef: p.transactionRef,
+    paidBy: p.paidBy,
   }))
 
   return { coaches: rows, history }
@@ -94,5 +96,6 @@ export async function getCoachPayouts(coachId: string): Promise<PayoutHistoryRow
     paidAt: p.paidAt,
     method: p.method,
     transactionRef: p.transactionRef,
+    paidBy: null, // partners don't see staff names
   }))
 }

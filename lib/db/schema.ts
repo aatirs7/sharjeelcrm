@@ -356,6 +356,7 @@ export const payouts = pgTable('payouts', {
   method: text('method'),
   transactionRef: text('transaction_ref'), // id or proof url
   notes: text('notes'),
+  paidBy: text('paid_by'), // the staff member who recorded the payment
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

@@ -208,6 +208,7 @@ export default async function PayoutsPage() {
                   <TableCell className="text-xs text-muted-foreground">
                     {p.method ? t(paymentMethodLabel(p.method)) : NONE}
                     {p.transactionRef ? ` · ${p.transactionRef}` : ''}
+                    {p.paidBy ? ` · ${t('by {name}', { name: p.paidBy })}` : ''}
                   </TableCell>
                 </TableRow>
               ))}
