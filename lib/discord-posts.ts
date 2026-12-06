@@ -13,6 +13,13 @@ function affiliateChannel(): string | null {
   return process.env.AFFILIATE_CHANNEL_ID || null
 }
 
+// Shahmir (2026-12-06): nothing gets posted in the affiliates channel (payout
+// proofs, leaderboards, winners, achievements). The vouch prompt may still link
+// to it. Set AFFILIATE_POSTS=true to turn the posts back on.
+export function affiliatePostsOn(): boolean {
+  return process.env.AFFILIATE_POSTS === 'true'
+}
+
 // Private staff channel for sale/payment/refund notifications (spec §25).
 function adminChannel(): string | null {
   return process.env.ADMIN_NOTIFY_CHANNEL_ID || process.env.STAFF_CHANNEL_ID || null
@@ -251,6 +258,7 @@ export async function postPayoutProof(input: {
   method?: string | null
   ref?: string | null
 }): Promise<boolean> {
+  if (!affiliatePostsOn()) return false
   const lines = [
     `**${input.coachName}** was paid **${formatCents(input.amountCents)}** for ${input.buyerCount} confirmed buyer${input.buyerCount === 1 ? '' : 's'}.`,
   ]
@@ -262,6 +270,7 @@ export async function postPayoutProof(input: {
 
 /** Post the current weekly leaderboard (top 10 by confirmed buyers this week). */
 export async function postWeeklyLeaderboard(): Promise<boolean> {
+  if (!affiliatePostsOn()) return false
   const rows = (await getLeaderboard()).filter((r) => r.weeklyBuyers > 0).slice(0, 10)
   if (rows.length === 0) return false
   const medals = ['🥇', '🥈', '🥉']

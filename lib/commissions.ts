@@ -333,7 +333,7 @@ export async function finalizePreviousMonth(): Promise<string | null> {
       .slice(0, 3)
       .map((s) => `${['🥇', '🥈', '🥉'][s.rank - 1]} ${s.name}: ${s.buyers} buyers${s.rewardCents ? ` · ${formatCents(s.rewardCents)}` : ''}`)
     await postAdminNotify(`🏆 ${key} leaderboard winner: ${w.name}`, lines, 0xf59e0b)
-    if (process.env.AFFILIATE_CHANNEL_ID) {
+    if (process.env.AFFILIATE_CHANNEL_ID && process.env.AFFILIATE_POSTS === 'true') {
       await postToChannel(process.env.AFFILIATE_CHANNEL_ID, {
         embeds: [{ title: `🏆 ${key} winners`, description: lines.join('\n'), color: 0xf59e0b }],
       })
