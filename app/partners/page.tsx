@@ -185,7 +185,7 @@ function PartnersTab({ rows, attention, sp, canPay, t }: { rows: PartnerRow[]; a
                     </Link>
                     <div className="font-mono text-xs text-muted-foreground">
                       {r.promoCode ?? t('no code')}
-                      {r.commissionPerSaleCents !== 10000 && ` · ${formatCents(r.commissionPerSaleCents)}/${t('sale')}`}
+                      {canPay && r.commissionPerSaleCents !== 10000 && ` · ${formatCents(r.commissionPerSaleCents)}/${t('sale')}`}
                     </div>
                   </td>
                   <td className="px-3 py-3">

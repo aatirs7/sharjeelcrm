@@ -17,6 +17,7 @@ import { ContentReview } from '@/components/partners/content-review'
 import { TaskBoard } from '@/components/partners/task-board'
 import { AccessButtons, AddContentForm, MessageDrafter, NoteForm } from '@/components/partners/partner-actions'
 import { cn } from '@/lib/utils'
+import { partnerTrend } from '@/lib/partners/trend'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +28,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
   const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, id) })
   if (!coach) notFound()
   const month = nyMonth()
-  const [rows, profile, content, notes, rewards, tasks, staffRows, recentDeals, canPay, aiOn] = await Promise.all([
+  const [rows, profile, content, notes, rewards, tasks, staffRows, recentDeals, canPay, aiOn, trend] = await Promise.all([
     partnerRows(month),
     db.query.partnerProfiles.findFirst({ where: eq(partnerProfiles.coachId, id) }),
     db.select().from(partnerContent).where(eq(partnerContent.coachId, id)).orderBy(desc(partnerContent.createdAt)).limit(60),
@@ -38,6 +39,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
     db.select().from(leads).where(eq(leads.sourceCoachId, id)).orderBy(desc(leads.createdAt)).limit(10),
     hasCapability('payouts'),
     opsAiAvailable(),
+    partnerTrend(id),
   ])
   const r = rows.find((x) => x.id === id)!
   const attention = attentionFor([r])
@@ -51,7 +53,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
         back={{ href: '/partners', label: t('partner hub') }}
         marker={coach.promoCode ?? t('partner')}
         title={r.name}
-        meta={[t(statusLabel(status)), t(tierLabel(r.tier)), r.hasLogin ? t('Can log in') : t('No login yet'), `${formatCents(r.commissionPerSaleCents)} ${t('per sale')}`].join(' · ')}
+        meta={[t(statusLabel(status)), t(tierLabel(r.tier)), r.hasLogin ? t('Can log in') : t('No login yet'), ...(canPay ? [`${formatCents(r.commissionPerSaleCents)} ${t('per sale')}`] : [])].join(' · ')}
         action={<AccessButtons coachId={id} access={coach.status} />}
       />
 
@@ -75,6 +77,23 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
           <MetricCard label={t('Monthly reward')} value={r.rewardThisMonth ? t(REWARD_STATUS[r.rewardThisMonth] ?? r.rewardThisMonth) : t('None')} />
         )}
       </div>
+
+      <section className="space-y-3">
+        <SectionLabel>{t('last 6 months')}</SectionLabel>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {trend.map((m) => (
+            <div key={m.month} className="rounded-lg border bg-card p-3 text-center text-xs">
+              <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
+                {new Date(`${m.month}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' })}
+              </div>
+              <div className="mt-1 text-lg font-semibold tabular-nums">{m.sales}</div>
+              <div className="text-muted-foreground">{t('sales')}</div>
+              <div className="mt-1 text-muted-foreground">{t('{n} tickets', { n: m.tickets })} · {t('{n} videos', { n: m.videos })}</div>
+              {canPay && <div className="mt-1 tabular-nums">{formatCents(m.commissionCents)}</div>}
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
