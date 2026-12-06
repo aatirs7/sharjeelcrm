@@ -25,6 +25,7 @@ export function ItemActions(props: {
   status: string
   draftText: string | null
   draftReason: string | null
+  draftSources?: { id: string; title: string }[]
   draftNextStep: string | null
   draftEscalate: boolean
   draftStale: boolean
@@ -104,9 +105,20 @@ export function ItemActions(props: {
             <span>{t('Sent in the ticket as the shop bot. Nobody is @mentioned.')}</span>
             <span className={cn(over && 'text-red-600')}>{text.length}/{LIMIT}</span>
           </div>
-          {(props.draftReason || props.draftNextStep) && (
+          {(props.draftReason || props.draftNextStep || !!props.draftSources?.length) && (
             <div className="space-y-1 rounded-md bg-muted/50 px-3 py-2 text-xs">
               {props.draftReason && <p><span className="font-medium">{t('Why:')}</span> {props.draftReason}</p>}
+              {!!props.draftSources?.length && (
+                <p>
+                  <span className="font-medium">{t('Based on:')}</span>{' '}
+                  {props.draftSources.map((a, i) => (
+                    <span key={a.id}>
+                      {i > 0 && ', '}
+                      <a href="/knowledge" className="underline underline-offset-2">{a.title}</a>
+                    </span>
+                  ))}
+                </p>
+              )}
               {props.draftNextStep && <p><span className="font-medium">{t('After sending:')}</span> {props.draftNextStep}</p>}
             </div>
           )}

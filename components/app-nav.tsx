@@ -42,6 +42,7 @@ const STAFF_NAV: NavItem[] = [
   { href: "/workers", label: "workers", cap: "workers", group: "more", hint: "Staff logins and roles" },
   { href: "/fraud", label: "fraud", cap: "fraud", group: "more", hint: "Risky buyers and blocked users" },
   { href: "/audit", label: "audit", cap: "audit", group: "more", hint: "Who changed what, and when" },
+  { href: "/knowledge", label: "knowledge", cap: "deals", group: "more", hint: "Approved answers the AI support uses" },
   { href: "/settings", label: "settings", cap: "settings", group: "more", hint: "Payments, wallets, AI rules" },
   { href: "/permissions", label: "permissions", cap: "settings", group: "more", hint: "What each role can see and do" },
 ];

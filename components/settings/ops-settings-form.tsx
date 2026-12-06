@@ -38,6 +38,8 @@ NEVER
 - Never ask the buyer for their password or share logins outside their own ticket.
 - Never promise TikTok Shop approval or earnings.`
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
 export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; keySaved: boolean; envKey: boolean }) {
   const router = useRouter()
   const t = useT()
@@ -52,6 +54,13 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
     staff: ops.staffDiscordIds.join('\n'),
     alertChannelId: ops.alertChannelId,
     policies: ops.policies,
+    awayEnabled: ops.awayEnabled,
+    timezone: ops.timezone,
+    openDays: ops.openDays,
+    openTime: ops.openTime,
+    closeTime: ops.closeTime,
+    holidays: ops.holidays.join('\n'),
+    awayMessage: ops.awayMessage,
   })
   const [key, setKey] = useState('')
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -68,6 +77,13 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
         staffDiscordIds: form.staff.split(/[\s,]+/).filter(Boolean),
         alertChannelId: form.alertChannelId,
         policies: form.policies,
+        awayEnabled: form.awayEnabled,
+        timezone: form.timezone.trim(),
+        openDays: form.openDays,
+        openTime: form.openTime,
+        closeTime: form.closeTime,
+        holidays: form.holidays.split(/[\s,]+/).filter(Boolean),
+        awayMessage: form.awayMessage,
       })
       if (r.ok) toast.success(r.message ?? t('Saved'))
       else toast.error(r.error)
@@ -165,6 +181,60 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
           {t("Warranty, refunds, replacements, delivery times, set-up advice, and anything staff must never promise. When these don't cover a ticket, the AI asks for a manager instead of guessing.")}
         </div>
         <Textarea value={form.policies} onChange={(e) => set('policies', e.target.value)} rows={14} className="text-xs" />
+      </div>
+
+      <div className="space-y-3 border-t border-border/60 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-medium">{t('Away message')}</div>
+            <div className="text-muted-foreground">
+              {t('Posted once in a new ticket opened outside your business hours. During hours, nothing extra is posted.')}
+            </div>
+          </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={form.awayEnabled} onChange={(e) => set('awayEnabled', e.target.checked)} />
+            {form.awayEnabled ? t('On') : t('Off')}
+          </label>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <label className="space-y-1">
+            <div className="font-medium">{t('Opens')}</div>
+            <input type="time" value={form.openTime} onChange={(e) => set('openTime', e.target.value)} className={field} />
+          </label>
+          <label className="space-y-1">
+            <div className="font-medium">{t('Closes')}</div>
+            <input type="time" value={form.closeTime} onChange={(e) => set('closeTime', e.target.value)} className={field} />
+          </label>
+          <label className="space-y-1">
+            <div className="font-medium">{t('Timezone')}</div>
+            <input value={form.timezone} onChange={(e) => set('timezone', e.target.value)} placeholder="America/New_York" className={`${field} w-full`} />
+          </label>
+        </div>
+        <div className="space-y-1">
+          <div className="font-medium">{t('Open on')}</div>
+          <div className="flex flex-wrap gap-3">
+            {DAYS.map((d, i) => (
+              <label key={d} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={form.openDays.includes(i)}
+                  onChange={(e) => set('openDays', e.target.checked ? [...form.openDays, i] : form.openDays.filter((x) => x !== i))}
+                />
+                {t(d)}
+              </label>
+            ))}
+          </div>
+          <div className="text-muted-foreground">{t('If closing is earlier than opening (for example 6pm to 2am), the hours after midnight count as the day before.')}</div>
+        </div>
+        <label className="block space-y-1">
+          <div className="font-medium">{t('Closed dates')}</div>
+          <div className="text-muted-foreground">{t('Holidays, one per line as YYYY-MM-DD. Closed all day.')}</div>
+          <Textarea value={form.holidays} onChange={(e) => set('holidays', e.target.value)} rows={2} className="font-mono text-xs" />
+        </label>
+        <label className="block space-y-1">
+          <div className="font-medium">{t('Message')}</div>
+          <Textarea value={form.awayMessage} onChange={(e) => set('awayMessage', e.target.value)} rows={4} className="text-xs" />
+        </label>
       </div>
 
       <Button onClick={save} disabled={pending}>

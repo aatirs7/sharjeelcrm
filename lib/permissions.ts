@@ -90,6 +90,7 @@ export function capabilityForPath(pathname: string): Capability {
     ['/outreach', 'partners'],
     ['/tickets', 'deals'],
     ['/operations', 'deals'],
+    ['/knowledge', 'deals'],
     ['/orders', 'deals'],
     ['/customers', 'deals'],
     ['/issues', 'deals'],

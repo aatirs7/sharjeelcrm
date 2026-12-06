@@ -197,6 +197,13 @@
       "when": 1796178956433,
       "tag": "0027_blitz_prior_checkouts",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796516171146,
+      "tag": "0028_knowledge_away",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,7 @@ import { effectivePrice } from '@/lib/pricing'
 import { createSquarePaymentLink, squareConfigured } from '@/lib/square'
 import { blitzEnabled, createBlitzCheckout } from '@/lib/blitz'
 import { crmBaseUrl } from '@/lib/app-url'
+import { postAwayIfClosed } from '@/lib/ops/away'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -300,6 +301,7 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
         0x3b82f6
       )
       await postTicketControls(channelId)
+      await postAwayIfClosed(ingested.leadId, channelId)
       return NextResponse.json({
         type: 4,
         data: { content: `Your ${cfg.label} ticket is ready: <#${channelId}>`, flags: EPHEMERAL },

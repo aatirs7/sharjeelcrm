@@ -6,6 +6,7 @@ import { redactMessage } from './redact'
 import type { ConvMessage, Side } from './conversation'
 import { CATEGORIES, URGENCIES } from './labels'
 import { recordUsage } from './usage'
+import { knowledgeBlock, resolveSources, type KbForAi } from './knowledge'
 
 /**
  * The two AI steps for a ticket:
@@ -35,8 +36,9 @@ const DraftSchema = z.object({
   next_step: z.string().describe('What staff should do after sending, one short sentence. Empty if nothing.'),
   reason: z.string().describe('Why this reply, citing the policy or deal fact it relies on. One or two sentences.'),
   needs_manager: z.boolean().describe('True when the policies do not clearly cover this, money or a refund is involved, or the customer threatens a chargeback.'),
+  sources: z.array(z.string()).describe('The ref of every knowledge article the reply relies on, e.g. ["K2"]. Empty if none.'),
 })
-export type Draft = z.infer<typeof DraftSchema>
+export type Draft = Omit<z.infer<typeof DraftSchema>, 'sources'> & { sources: string[] }
 
 export interface AiUsage {
   model: string
@@ -124,7 +126,7 @@ export async function triageTicket(facts: string[], transcript: string): Promise
 const NO_POLICIES =
   'No written policies have been saved yet. Only answer simple factual questions from the deal facts. For anything about refunds, replacements, warranty, delivery times or money, write a short holding reply and set needs_manager true.'
 
-function draftSystem(policies: string): string {
+function draftSystem(policies: string, articles: KbForAi[]): string {
   return `You draft replies for the support team of ShahAccs, a shop that sells TikTok Shop accounts through Discord tickets. A staff member reads every draft and decides whether to send it. Nothing you write is sent automatically.
 
 Write as a friendly, professional member of the support team. Reply in the customer's language. Keep it short, usually 1 to 4 sentences, plain text, no headings and no sign-off. Never use the em dash character.
@@ -138,11 +140,21 @@ Rules:
 - If the customer threatens a chargeback, is angry, or asks for money back, set needs_manager true.
 
 <policies>
-${policies.trim() || NO_POLICIES}
-</policies>`
+${policies.trim() || (articles.length ? 'No general policies saved. Use the knowledge articles below.' : NO_POLICIES)}
+</policies>${
+    articles.length
+      ? `
+
+Knowledge articles approved by the shop. Answer only from these and the policies. List the ref of every article you used in sources. Articles marked audience="internal" are guidance for staff: follow them but never quote or mention them to the customer. If no article or policy covers the question, write a holding reply and set needs_manager true.
+
+<knowledge>
+${knowledgeBlock(articles)}
+</knowledge>`
+      : ''
+  }`
 }
 
-export async function draftReply(policies: string, facts: string[], transcript: string): Promise<AiResult<Draft>> {
+export async function draftReply(policies: string, facts: string[], transcript: string, articles: KbForAi[] = []): Promise<AiResult<Draft>> {
   const c = await client()
   if (!c) return { ok: false, error: 'not_configured' }
   try {
@@ -151,7 +163,7 @@ export async function draftReply(policies: string, facts: string[], transcript: 
       max_tokens: 4000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: [{ type: 'text', text: draftSystem(policies), cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: draftSystem(policies, articles), cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: userContent(facts, transcript) }],
       output_config: { format: betaZodOutputFormat(DraftSchema), effort: 'medium' },
     })
@@ -163,6 +175,8 @@ export async function draftReply(policies: string, facts: string[], transcript: 
       next_step: cleanReply(d.next_step).slice(0, 300),
       reason: cleanReply(d.reason).slice(0, 500),
       needs_manager: d.needs_manager,
+      // Article ids, only ones that are really approved (never trust free text).
+      sources: resolveSources(d.sources ?? [], articles),
     }
     if (!data.reply) return { ok: false, error: 'empty_reply' }
     return { ok: true, data, usage: { model: DRAFT_MODEL, inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens } }

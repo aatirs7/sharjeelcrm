@@ -53,6 +53,15 @@ export interface OpsSettings {
   alertChannelId: string
   // When the watcher first ran. Anything older is shown but never alerted.
   baselineAt: string | null
+  // Away message (spec C1): posted once in a new ticket opened outside business
+  // hours. Off until switched on in Settings.
+  awayEnabled: boolean
+  timezone: string // IANA, e.g. America/New_York
+  openDays: number[] // 0 = Sunday ... 6 = Saturday
+  openTime: string // HH:MM, local to timezone
+  closeTime: string // HH:MM; earlier than openTime means the window runs past midnight
+  holidays: string[] // YYYY-MM-DD, closed all day
+  awayMessage: string
 }
 
 export interface CardPaymentLink {
@@ -85,6 +94,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
     policies: '',
     alertChannelId: '',
     baselineAt: null,
+    awayEnabled: false,
+    timezone: 'America/New_York',
+    openDays: [0, 1, 2, 3, 4, 5, 6],
+    openTime: '10:00',
+    closeTime: '22:00',
+    holidays: [],
+    awayMessage:
+      "Hey! Thanks for contacting ShahAccs. Your ticket has been received. Our support team is currently offline and will respond as soon as we're available. Please keep all communication inside this official ticket. Thank you for your patience.",
   },
   opsAnthropicKey: null,
 }

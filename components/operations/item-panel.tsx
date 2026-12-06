@@ -1,7 +1,7 @@
 import Link from 'next/link'
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { leads, opsEvents, opsItems, opsTicketScans, orders } from '@/lib/db/schema'
+import { kbArticles, leads, opsEvents, opsItems, opsTicketScans, orders } from '@/lib/db/schema'
 import { dget, type DiscordChannel } from '@/lib/discord'
 import { getSetting } from '@/lib/settings'
 import { dealFacts } from '@/lib/ops/facts'
@@ -149,6 +149,7 @@ export async function ItemPanel({ itemId, aiOn }: { itemId: string; aiOn: boolea
 
       {open && (
         <ItemActions
+          draftSources={item.draftSources?.length ? await db.select({ id: kbArticles.id, title: kbArticles.title }).from(kbArticles).where(inArray(kbArticles.id, item.draftSources)) : []}
           // A new draft (or a new item) starts the reply box fresh.
           key={`${item.id}:${item.draftedAt?.toISOString() ?? ''}`}
           itemId={item.id}

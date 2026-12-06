@@ -5,6 +5,7 @@ import { channelMemberIds, dget, listGuildChannels, snowflakeMs, type DiscordCha
 import { getSetting, setSetting, type OpsSettings } from '../settings'
 import { conversationState, sideOf, type ConvContext, type ConvMessage, type ConvState } from './conversation'
 import { aiConfigured, draftReply, transcriptFor, triageTicket } from './ai'
+import { approvedArticles } from './knowledge'
 import { dealFacts } from './facts'
 import { postOpsAlerts } from './alerts'
 import { opsAiSwitchedOn } from './assistant-access'
@@ -442,7 +443,7 @@ export async function labelAndDraft(
   }
   let draft: Awaited<ReturnType<typeof draftReply>> | null = null
   if (triage.data.needs_reply) {
-    draft = await draftReply(ops.policies, facts, transcript)
+    draft = await draftReply(ops.policies, facts, transcript, await approvedArticles())
     if (!draft.ok) {
       await recordAiError(item, draft.error, triage.data)
       return 'error'
@@ -459,6 +460,7 @@ export async function labelAndDraft(
     draftNextStep: draft?.ok ? draft.data.next_step || null : null,
     draftReason: draft?.ok ? draft.data.reason : null,
     draftEscalate: draft?.ok ? draft.data.needs_manager : null,
+    draftSources: draft?.ok ? draft.data.sources : [],
     draftedAt: draft?.ok ? new Date() : null,
   }
   // Don't overwrite labels made for a newer message by an overlapping run.

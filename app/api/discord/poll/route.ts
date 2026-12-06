@@ -6,6 +6,7 @@ import { ingestTicketLead } from '@/lib/leads-ingest'
 import { postAdminNotify } from '@/lib/discord-posts'
 import { closeIdleTickets } from '@/lib/ticket-cleanup'
 import { sweepBlitzCheckouts } from '@/lib/blitz-payments'
+import { postAwayIfClosed } from '@/lib/ops/away'
 import {
   listTicketChannels,
   findBuyer,
@@ -105,6 +106,7 @@ async function handle(req: Request): Promise<NextResponse> {
     }
 
     await postTicketNotice(buyer.username, ticketLink, ticketType)
+    if (result.leadId) await postAwayIfClosed(result.leadId, ch.id, new Date(snowflakeMs(ch.id)))
     created++
   }
 

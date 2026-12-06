@@ -324,6 +324,17 @@ export async function markDelivered(entries: { orderId: string; at: string | nul
 
 // ---------------------------------------------------------------- settings
 
+const validTime = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+function validTimezone(v: unknown): v is string {
+  if (typeof v !== 'string' || !v) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: v })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function saveOpsSettings(input: Partial<OpsSettings>): Promise<ActionResult> {
   const t = await getT()
   try {
@@ -350,7 +361,15 @@ export async function saveOpsSettings(input: Partial<OpsSettings>): Promise<Acti
     approveRole: input.approveRole && input.approveRole in RANK ? input.approveRole : cur.approveRole,
     policies: (input.policies ?? cur.policies).slice(0, 20_000),
     alertChannelId: (input.alertChannelId ?? cur.alertChannelId).replace(/[^0-9]/g, ''),
+    awayEnabled: input.awayEnabled ?? cur.awayEnabled,
+    timezone: validTimezone(input.timezone) ? input.timezone! : cur.timezone,
+    openDays: Array.isArray(input.openDays) ? [...new Set(input.openDays.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : cur.openDays,
+    openTime: validTime(input.openTime) ? input.openTime! : cur.openTime,
+    closeTime: validTime(input.closeTime) ? input.closeTime! : cur.closeTime,
+    holidays: Array.isArray(input.holidays) ? [...new Set(input.holidays.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(0, 100) : cur.holidays,
+    awayMessage: cleanReply(input.awayMessage ?? cur.awayMessage).slice(0, 1500),
   }
+  if (next.awayEnabled && !next.awayMessage) return { ok: false, error: t('Write the away message before switching it on.') }
   await setSetting('ops', next)
   await logAudit({ action: 'settings.ops', entity: 'settings', summary: 'Updated Operations settings' })
   done()

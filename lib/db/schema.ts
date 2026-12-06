@@ -275,6 +275,9 @@ export const leads = pgTable('leads', {
   // Earlier Blitz checkouts on this ticket (a new link replaced them). A buyer
   // can still pay an old link, so these are checked too. Newest last, max 5.
   blitzPriorCheckouts: jsonb('blitz_prior_checkouts').$type<{ id: string; amountCents: number }[]>().notNull().default([]),
+  // When the away (out of hours) message was posted in this ticket. Set once, so a
+  // re-run or a reopened channel never posts it twice.
+  awayPostedAt: timestamp('away_posted_at', { withTimezone: true }),
   firstResponseAt: timestamp('first_response_at', { withTimezone: true }), // SLA tracking §36
   slaAlerted: boolean('sla_alerted').notNull().default(false),
   status: leadStatus('status').notNull().default('new_lead'),
@@ -823,6 +826,8 @@ export const opsItems = pgTable('ops_items', {
   draftNextStep: text('draft_next_step'),
   draftReason: text('draft_reason'),
   draftEscalate: boolean('draft_escalate'),
+  // Knowledge base articles the draft relied on (ids, checked against the approved set).
+  draftSources: jsonb('draft_sources').$type<string[]>().notNull().default([]),
   draftedAt: timestamp('drafted_at', { withTimezone: true }),
   alertedAt: timestamp('alerted_at', { withTimezone: true }),
   alertCount: integer('alert_count').notNull().default(0),
@@ -1003,4 +1008,39 @@ export const partnerResources = pgTable('partner_resources', {
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+})
+
+// ---------------------------------------------------------------------------
+// Knowledge base (spec Project F): approved answers the AI support may use.
+// Only status 'approved' reaches the AI. Every save keeps the previous text in
+// kb_article_versions.
+// ---------------------------------------------------------------------------
+
+export const kbArticles = pgTable('kb_articles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  category: text('category').notNull().default('general'),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  audience: text('audience').notNull().default('customer'), // customer | internal
+  status: text('status').notNull().default('draft'), // draft | approved | archived
+  owner: text('owner'),
+  version: integer('version').notNull().default(1),
+  updatedBy: text('updated_by'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const kbArticleVersions = pgTable('kb_article_versions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  articleId: uuid('article_id')
+    .notNull()
+    .references(() => kbArticles.id, { onDelete: 'cascade' }),
+  version: integer('version').notNull(),
+  category: text('category').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  audience: text('audience').notNull(),
+  status: text('status').notNull(),
+  editedBy: text('edited_by'),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 })
