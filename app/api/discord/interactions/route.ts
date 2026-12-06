@@ -7,13 +7,13 @@ import { applyTicketTag, type TicketTag } from '@/lib/ticket-tag'
 import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { leads, orders, products, reps, coaches } from '@/lib/db/schema'
-import { createTicketChannel, postToChannel, dget, matchKnownPromo, detectReferralCode } from '@/lib/discord'
+import { createTicketChannel, postToChannel, dget, matchKnownPromo, detectReferralCode, assignMemberRole } from '@/lib/discord'
 import { ingestTicketLead, nextDealNumber } from '@/lib/leads-ingest'
 import { postAdminNotify } from '@/lib/discord-posts'
 import { createOrderForLead, markOrderDelivered } from '@/lib/deal'
 import { formatCents } from '@/lib/money'
 import { cardLinkFor, getSetting } from '@/lib/settings'
-import { effectivePrice } from '@/lib/pricing'
+import { effectivePrice, PROMO_DISCOUNT_CENTS } from '@/lib/pricing'
 import { createSquarePaymentLink, squareConfigured } from '@/lib/square'
 import { blitzEnabled, createBlitzCheckout } from '@/lib/blitz'
 import { crmBaseUrl } from '@/lib/app-url'
@@ -25,6 +25,8 @@ export const runtime = 'nodejs'
 // Discord interaction + response type constants.
 const PING = 1
 const MESSAGE_COMPONENT = 3
+const MODAL_SUBMIT = 5
+const MODAL = 9
 const PONG = 1
 const UPDATE_MESSAGE = 7
 const EPHEMERAL = 64
@@ -145,6 +147,12 @@ async function postTicketControls(channelId: string): Promise<void> {
       { type: 2, style: 3, label: 'Mark Completed', emoji: { name: '✅' }, custom_id: `deal:complete:${channelId}` },
     ],
   })
+  if ((await getSetting('ops')).promoButton) {
+    rows.push({
+      type: 1,
+      components: [{ type: 2, style: 2, label: 'Have a promo code?', emoji: { name: '🏷️' }, custom_id: `promo:open:${channelId}` }],
+    })
+  }
   await postToChannel(channelId, {
     embeds: [
       {
@@ -231,8 +239,32 @@ export async function POST(req: Request): Promise<NextResponse> {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function handleInteraction(interaction: any): Promise<NextResponse> {
+  // Spec B1: buyer types a promo code in a pop-up instead of the chat.
+  if (interaction.type === MODAL_SUBMIT && String(interaction.data?.custom_id ?? '').startsWith('promo:submit:')) {
+    return applyPromoFromModal(interaction)
+  }
+
   if (interaction.type === MESSAGE_COMPONENT) {
     const customId: string = interaction.data?.custom_id ?? ''
+
+    // Answer instantly (no database work) so Discord shows the pop-up in time.
+    if (customId.startsWith('promo:open:')) {
+      return NextResponse.json({
+        type: MODAL,
+        data: {
+          custom_id: `promo:submit:${customId.split(':')[2]}`,
+          title: 'Promo code',
+          components: [
+            {
+              type: 1,
+              components: [
+                { type: 4, custom_id: 'code', label: 'Your promo or referral code', style: 1, min_length: 2, max_length: 40, required: true, placeholder: 'e.g. ACCOUNT' },
+              ],
+            },
+          ],
+        },
+      })
+    }
 
     // Sales panel (spec §3): a buyer clicks a panel button -> open a private
     // ticket channel + seed the deal card.
@@ -685,4 +717,48 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
   }
 
   return NextResponse.json({ type: PONG })
+}
+
+const PROMO_LOCKED = new Set(['payment_received', 'fulfillment', 'completed', 'cancelled', 'refunded', 'disputed'])
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function applyPromoFromModal(interaction: any): Promise<NextResponse> {
+  const reply = (content: string) => NextResponse.json({ type: 4, data: { content, flags: EPHEMERAL } })
+  const channelId = String(interaction.data.custom_id).split(':')[2]
+  const user = interaction.member?.user ?? interaction.user
+  const typed = String(interaction.data?.components?.[0]?.components?.[0]?.value ?? '').trim()
+  if (!typed) return reply('Type your code and try again.')
+  const lead = await db.query.leads.findFirst({ where: eq(leads.discordChannelId, channelId) })
+  if (!lead) return reply('This ticket is not set up yet. Please type your code in the chat and staff will apply it.')
+  if (lead.discordUserId && user?.id !== lead.discordUserId) return reply('Only the buyer who opened this ticket can add a code.')
+  if (lead.promoCodeUsed) return reply(`Code ${lead.promoCodeUsed} is already applied to this ticket.`)
+  if (PROMO_LOCKED.has(lead.status)) return reply('This order is already paid or closed, so a code can no longer be added.')
+  const coach = await db.query.coaches.findFirst({ where: sql`lower(${coaches.promoCode}) = lower(${typed})` })
+  if (!coach?.promoCode) return reply(`"${typed.slice(0, 40)}" is not a valid code. Check the spelling, or type it in the chat and staff will check it.`)
+  if (coach.discordUserId && coach.discordUserId === lead.discordUserId) return reply('You cannot use your own referral code.')
+
+  // Only the first code wins, even if two submissions race.
+  const [applied] = await db
+    .update(leads)
+    .set({ referralCode: coach.promoCode, promoCodeUsed: coach.promoCode, sourceCoachId: coach.id, source: 'affiliate' })
+    .where(and(eq(leads.id, lead.id), sql`${leads.promoCodeUsed} is null`))
+    .returning()
+  if (!applied) return reply('A code is already applied to this ticket.')
+
+  // Links and quotes made at the old price are no longer right.
+  const hadLink = !!lead.paymentLink
+  if (hadLink) await db.update(leads).set({ paymentLink: null, stripeSessionId: null }).where(eq(leads.id, lead.id))
+  if (lead.paymentMethod === 'crypto') await cancelOpenQuotes(lead.id, 'replaced')
+  if (coach.leadRole && interaction.guild_id) await assignMemberRole(interaction.guild_id, lead.discordUserId, coach.leadRole).catch(() => false)
+
+  const product = lead.productId ? await db.query.products.findFirst({ where: eq(products.id, lead.productId) }) : null
+  await postToChannel(channelId, {
+    content:
+      `🏷️ Promo code **${coach.promoCode}** applied: ${formatCents(PROMO_DISCOUNT_CENTS)} off.` +
+      (hadLink || lead.paymentMethod === 'crypto' ? ' Pick your payment method again below to get the updated price.' : ''),
+    allowed_mentions: { parse: [] },
+  })
+  if (product) await postPaymentPicker(channelId, product.name, priceLine(product.priceCents, applied))
+  await postAdminNotify('🏷️ Promo code added', [`Deal: DEAL-${lead.dealNumber}`, `Customer: ${lead.discordUsername}`, `Code: ${coach.promoCode}`], 0x22c55e)
+  return reply(`Done. ${coach.promoCode} is applied to your order.`)
 }

@@ -61,6 +61,7 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
     closeTime: ops.closeTime,
     holidays: ops.holidays.join('\n'),
     awayMessage: ops.awayMessage,
+    promoButton: ops.promoButton,
   })
   const [key, setKey] = useState('')
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }))
@@ -84,6 +85,7 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
         closeTime: form.closeTime,
         holidays: form.holidays.split(/[\s,]+/).filter(Boolean),
         awayMessage: form.awayMessage,
+        promoButton: form.promoButton,
       })
       if (r.ok) toast.success(r.message ?? t('Saved'))
       else toast.error(r.error)
@@ -234,6 +236,19 @@ export function OpsSettingsForm({ ops, keySaved, envKey }: { ops: OpsSettings; k
         <label className="block space-y-1">
           <div className="font-medium">{t('Message')}</div>
           <Textarea value={form.awayMessage} onChange={(e) => set('awayMessage', e.target.value)} rows={4} className="text-xs" />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+        <div>
+          <div className="font-medium">{t('Promo code button in tickets')}</div>
+          <div className="text-muted-foreground">
+            {t('New tickets get a "Have a promo code?" button. The buyer types their code, the discount is applied and the partner is credited.')}
+          </div>
+        </div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={form.promoButton} onChange={(e) => set('promoButton', e.target.checked)} />
+          {form.promoButton ? t('On') : t('Off')}
         </label>
       </div>
 

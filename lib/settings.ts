@@ -62,6 +62,8 @@ export interface OpsSettings {
   closeTime: string // HH:MM; earlier than openTime means the window runs past midnight
   holidays: string[] // YYYY-MM-DD, closed all day
   awayMessage: string
+  // "Have a promo code?" button in new tickets (spec B1). Off until switched on.
+  promoButton: boolean
 }
 
 export interface CardPaymentLink {
@@ -102,6 +104,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     holidays: [],
     awayMessage:
       "Hey! Thanks for contacting ShahAccs. Your ticket has been received. Our support team is currently offline and will respond as soon as we're available. Please keep all communication inside this official ticket. Thank you for your patience.",
+    promoButton: false,
   },
   opsAnthropicKey: null,
 }

@@ -368,6 +368,7 @@ export async function saveOpsSettings(input: Partial<OpsSettings>): Promise<Acti
     closeTime: validTime(input.closeTime) ? input.closeTime! : cur.closeTime,
     holidays: Array.isArray(input.holidays) ? [...new Set(input.holidays.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().slice(0, 100) : cur.holidays,
     awayMessage: cleanReply(input.awayMessage ?? cur.awayMessage).slice(0, 1500),
+    promoButton: input.promoButton ?? cur.promoButton,
   }
   if (next.awayEnabled && !next.awayMessage) return { ok: false, error: t('Write the away message before switching it on.') }
   await setSetting('ops', next)
