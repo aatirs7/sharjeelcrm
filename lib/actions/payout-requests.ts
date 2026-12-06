@@ -61,7 +61,8 @@ export async function rejectPayoutRequest(id: string, note?: string | null): Pro
   await db
     .update(payoutRequests)
     .set({ status: 'rejected', note: note?.trim() || null, resolvedAt: new Date() })
-    .where(eq(payoutRequests.id, id))
+    // Only a request still waiting: never overwrite one that was already paid.
+    .where(and(eq(payoutRequests.id, id), eq(payoutRequests.status, 'pending')))
   await logAudit({ action: 'payout_request.reject', entity: 'payout', entityRef: id.slice(0, 8), summary: 'Rejected a payout request' })
   revalidatePath('/payouts')
 }

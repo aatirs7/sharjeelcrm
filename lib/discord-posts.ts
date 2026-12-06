@@ -254,8 +254,7 @@ export async function postPayoutProof(input: {
   const lines = [
     `**${input.coachName}** was paid **${formatCents(input.amountCents)}** for ${input.buyerCount} confirmed buyer${input.buyerCount === 1 ? '' : 's'}.`,
   ]
-  if (input.method) lines.push(`Method: ${input.method}`)
-  if (input.ref) lines.push(`Ref: ${input.ref}`)
+  // Method and payment reference stay in the CRM: this channel is public to partners.
   return postToChannel(affiliateChannel(), {
     embeds: [{ title: '💸 Payout sent', description: lines.join('\n'), color: 0x22c55e }],
   })

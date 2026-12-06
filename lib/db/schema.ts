@@ -1044,3 +1044,10 @@ export const kbArticleVersions = pgTable('kb_article_versions', {
   editedBy: text('edited_by'),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// Failed sign-in attempts, for the login rate limit (one row per failure).
+export const loginFailures = pgTable('login_failures', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ipKey: text('ip_key').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+})

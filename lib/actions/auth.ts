@@ -1,10 +1,10 @@
 'use server'
 
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gte, lt, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { coaches, reps } from '../db/schema'
+import { coaches, loginFailures, reps } from '../db/schema'
 import { isCorrectPin, PIN_COOKIE, PIN_MAX_AGE } from '../pin'
 import { mintSession, hashLoginCode } from '../session'
 import { landingFor, type Role } from '../permissions'
@@ -36,6 +36,14 @@ export async function submitPin(_prev: PinState, formData: FormData): Promise<Pi
   const t = await getT()
   if (!input) return { error: t('Enter your PIN or code.') }
 
+  // Rate limit: a short PIN must not be guessable by trying them all.
+  const ipKey = await clientKey()
+  const [recent] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(loginFailures)
+    .where(and(eq(loginFailures.ipKey, ipKey), gte(loginFailures.at, new Date(Date.now() - WINDOW_MS))))
+  if ((recent?.n ?? 0) >= MAX_FAILURES) return { error: t('Too many wrong attempts. Try again in 15 minutes.') }
+
   const jar = await cookies()
 
   // Master PIN -> owner.
@@ -65,7 +73,18 @@ export async function submitPin(_prev: PinState, formData: FormData): Promise<Pi
     redirect('/coach')
   }
 
+  await db.insert(loginFailures).values({ ipKey })
+  await db.delete(loginFailures).where(lt(loginFailures.at, new Date(Date.now() - 86_400_000)))
   return { error: t('Incorrect PIN or code.') }
+}
+
+const MAX_FAILURES = 8
+const WINDOW_MS = 15 * 60_000
+
+/** The caller's IP as Vercel reports it (first hop of x-forwarded-for). */
+async function clientKey(): Promise<string> {
+  const h = await headers()
+  return (h.get('x-real-ip') || h.get('x-forwarded-for')?.split(',')[0] || 'unknown').trim().slice(0, 64)
 }
 
 export async function signOut() {

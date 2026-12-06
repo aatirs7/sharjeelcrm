@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
 import { desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { leads, customers, commissions, payouts, coaches, leaderboardMonths, partnerContent, partnerRewards } from '@/lib/db/schema'
 import { partnerRows } from '@/lib/partners/core'
-import { PIN_COOKIE, parseSession } from '@/lib/session'
+import { getSession, hasCapability } from '@/lib/auth'
+import type { Capability } from '@/lib/permissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,13 +28,26 @@ const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOStrin
 
 /** CSV export for the owner and admins (spec §44). Deals, customers, money and Partner Hub data. */
 export async function GET(req: Request): Promise<NextResponse | Response> {
-  const jar = await cookies()
-  const session = parseSession(jar.get(PIN_COOKIE)?.value)
+  const session = await getSession()
   if (session?.role !== 'admin' && session?.role !== 'owner') {
     return NextResponse.json({ error: 'Owner or admin only' }, { status: 403 })
   }
 
   const type = new URL(req.url).searchParams.get('type') ?? 'deals'
+  // Each export follows the same permission as the page it comes from, including owner-set revokes.
+  const need: Record<string, Capability> = {
+    deals: 'deals',
+    customers: 'deals',
+    commissions: 'payouts',
+    payouts: 'payouts',
+    leaderboard: 'leaderboard',
+    partners: 'partners',
+    partner_videos: 'partners',
+    partner_rewards: 'partners',
+  }
+  if (!need[type] || !(await hasCapability(need[type]))) {
+    return NextResponse.json({ error: 'Not allowed' }, { status: 403 })
+  }
   let out: (string | number | null)[][] = []
 
   if (type === 'deals') {

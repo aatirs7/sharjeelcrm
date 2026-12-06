@@ -204,6 +204,13 @@
       "when": 1796516171146,
       "tag": "0028_knowledge_away",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796517559004,
+      "tag": "0029_login_failures",
+      "breakpoints": true
     }
   ]
 }

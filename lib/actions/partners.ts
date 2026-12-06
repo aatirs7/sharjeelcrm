@@ -170,6 +170,8 @@ export async function setPartnerAccess(coachId: string, access: 'active' | 'paus
   const t = await getT()
   const who = await staff()
   if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
+  // Same rule as the Coaches page: this decides who earns commission, so owner and admins only.
+  if (!(await hasCapability('coaches'))) return { ok: false, error: t('Only the owner or an admin can pause or end a partnership.') }
   if (!['active', 'paused', 'banned'].includes(access)) return { ok: false, error: t('Unknown status.') }
   const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId) })
   if (!coach) return { ok: false, error: t('Partner not found.') }

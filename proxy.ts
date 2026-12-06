@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { PIN_COOKIE } from '@/lib/pin'
 import { parseSession } from '@/lib/session'
+import { liveSession } from '@/lib/live-session'
 import { effectiveCan, capabilityForPath, landingFor } from '@/lib/permissions'
 import { getRoleOverrides } from '@/lib/settings'
 
@@ -28,7 +29,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
-  const session = parseSession(request.cookies.get(PIN_COOKIE)?.value)
+  const session = await liveSession(parseSession(request.cookies.get(PIN_COOKIE)?.value))
   if (!session) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'

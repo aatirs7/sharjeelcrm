@@ -1,4 +1,6 @@
 import { cookies } from 'next/headers'
+import { cache } from 'react'
+import { liveSession } from './live-session'
 import { eq } from 'drizzle-orm'
 import { db } from './db'
 import { coaches, reps, type Rep } from './db/schema'
@@ -28,10 +30,11 @@ async function ensureLocalRep(): Promise<Rep> {
   return created ?? (await db.query.reps.findFirst({ where: eq(reps.id, LOCAL_REP_ID) }))!
 }
 
-export async function getSession(): Promise<Session | null> {
+// Once per request: staff sessions are checked against the worker row.
+export const getSession = cache(async (): Promise<Session | null> => {
   const jar = await cookies()
-  return parseSession(jar.get(PIN_COOKIE)?.value)
-}
+  return liveSession(parseSession(jar.get(PIN_COOKIE)?.value))
+})
 
 export async function getRole(): Promise<Role | null> {
   return (await getSession())?.role ?? null
