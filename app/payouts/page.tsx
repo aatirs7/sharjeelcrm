@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { commissions, coaches as coachesTable, payoutRequests } from '@/lib/db/schema'
+import { commissionAdjustments, commissions, coaches as coachesTable, payoutRequests } from '@/lib/db/schema'
 import { getPayoutSummary } from '@/lib/queries/payouts'
 import { formatCents } from '@/lib/money'
 import { titleCase, paymentMethodLabel } from '@/lib/labels'
@@ -19,6 +19,8 @@ import {
 import { PageHeader, SectionLabel } from '@/components/page-header'
 import { PayCoachDialog } from '@/components/payouts/pay-coach-dialog'
 import { MoneyTabs } from '@/components/money-tabs'
+import { AdjustmentForm, ReversalActions, VoidAdjustment } from '@/components/payouts/adjustments'
+import { ADJUSTMENT_KINDS, type AdjustmentKind } from '@/lib/payouts/balance'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,19 +29,37 @@ export default async function PayoutsPage() {
   const t = makeT(lang)
   const NONE = <span className="text-muted-foreground/60">{t('None')}</span>
   const { coaches, history } = await getPayoutSummary()
-  const totalPayable = coaches.reduce((s, c) => s + c.pendingCents, 0)
+  const totalPayable = coaches.reduce((s, c) => s + Math.max(0, c.dueCents), 0)
 
   // Paid commissions later reversed by a refund/dispute — money went out, needs review.
   const reviews = await db
     .select({
       id: commissions.id,
       amountCents: commissions.amountCents,
+      paidAt: commissions.paidAt,
       reason: commissions.cancelReason,
       coachName: coachesTable.name,
     })
     .from(commissions)
     .leftJoin(coachesTable, eq(commissions.coachId, coachesTable.id))
     .where(and(eq(commissions.status, 'reversed'), eq(commissions.needsReview, true)))
+
+  // Open adjustments (go into each partner's next payout).
+  const openAdjustments = await db
+    .select({
+      id: commissionAdjustments.id,
+      amountCents: commissionAdjustments.amountCents,
+      kind: commissionAdjustments.kind,
+      reason: commissionAdjustments.reason,
+      createdBy: commissionAdjustments.createdBy,
+      createdAt: commissionAdjustments.createdAt,
+      coachName: coachesTable.name,
+    })
+    .from(commissionAdjustments)
+    .leftJoin(coachesTable, eq(commissionAdjustments.coachId, coachesTable.id))
+    .where(and(isNull(commissionAdjustments.payoutId), isNull(commissionAdjustments.voidedAt)))
+    .orderBy(desc(commissionAdjustments.createdAt))
+  const partnerOptions = coaches.map((c) => ({ id: c.coachId, name: c.promoCode ? `${c.name} (${c.promoCode})` : c.name })).sort((a, b) => a.name.localeCompare(b.name))
 
   // Pending payout requests from coaches (spec §28).
   const requests = await db
@@ -70,13 +90,15 @@ export default async function PayoutsPage() {
           </p>
           <p className="mt-1 text-rose-600/90 dark:text-rose-300/80">
             {t(
-              'These were already paid out, then the sale was refunded or disputed. Ask for the money back by hand:'
+              'These were already paid out, then the sale was refunded or disputed. Choose how each one is settled:'
             )}
           </p>
           <ul className="mt-2 space-y-1 text-rose-700 dark:text-rose-300">
             {reviews.map((r) => (
               <li key={r.id}>
                 {r.coachName ?? t('Unknown coach')}: {formatCents(r.amountCents)} ({t(titleCase(r.reason ?? 'refund'))})
+                {r.paidAt ? ` · ${t('paid {date}', { date: fmtDate(r.paidAt, lang) })}` : ''}
+                <ReversalActions commissionId={r.id} />
               </li>
             ))}
           </ul>
@@ -123,6 +145,7 @@ export default async function PayoutsPage() {
                 <TableHead>{t('Coach')}</TableHead>
                 <TableHead className="text-right">{t('Held (in 7d hold)')}</TableHead>
                 <TableHead className="text-right">{t('Approved (payable)')}</TableHead>
+                <TableHead className="text-right">{t('Adjustments')}</TableHead>
                 <TableHead className="text-right">{t('Paid to date')}</TableHead>
                 <TableHead className="text-right">{t('Action')}</TableHead>
               </TableRow>
@@ -130,7 +153,7 @@ export default async function PayoutsPage() {
             <TableBody>
               {coaches.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
                     {t('No coaches yet.')}
                   </TableCell>
                 </TableRow>
@@ -149,6 +172,9 @@ export default async function PayoutsPage() {
                   <TableCell className="text-right tabular-nums font-medium">
                     {c.pendingCount ? `${formatCents(c.pendingCents)} · ${c.pendingCount}` : NONE}
                   </TableCell>
+                  <TableCell className={c.adjustmentCents < 0 ? 'text-right tabular-nums text-rose-600' : 'text-right tabular-nums'}>
+                    {c.adjustmentCount ? `${c.adjustmentCents > 0 ? '+' : ''}${formatCents(c.adjustmentCents)}` : NONE}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
                     {formatCents(c.paidCents)}
                   </TableCell>
@@ -156,8 +182,9 @@ export default async function PayoutsPage() {
                     <PayCoachDialog
                       coachId={c.coachId}
                       coachName={c.name}
-                      amountCents={c.pendingCents}
+                      amountCents={c.dueCents}
                       count={c.pendingCount}
+                      adjustmentCents={c.adjustmentCents}
                       defaultMethod={c.payoutMethod}
                     />
                   </TableCell>
@@ -171,6 +198,36 @@ export default async function PayoutsPage() {
             'Commissions approve automatically 7 days after payment, unless the charge is refunded or disputed.'
           )}
         </p>
+      </div>
+
+      {/* Adjustments */}
+      <div className="space-y-3">
+        <SectionLabel>{t('adjustments')}</SectionLabel>
+        <AdjustmentForm partners={partnerOptions} />
+        {openAdjustments.length > 0 && (
+          <ul className="space-y-1 rounded-xl border bg-card p-4 text-sm">
+            {openAdjustments.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <span className="font-medium">{a.coachName ?? t('Unknown coach')}</span>
+                  {' · '}
+                  <span className={a.amountCents < 0 ? 'tabular-nums text-rose-600' : 'tabular-nums text-emerald-600'}>
+                    {a.amountCents > 0 ? '+' : ''}
+                    {formatCents(a.amountCents)}
+                  </span>
+                  {' · '}
+                  {t(ADJUSTMENT_KINDS[a.kind as AdjustmentKind] ?? a.kind)}
+                  <span className="text-muted-foreground">
+                    {' · '}
+                    {a.reason} · {a.createdBy}, {fmtDate(a.createdAt, lang)}
+                  </span>
+                </span>
+                <VoidAdjustment id={a.id} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-center text-xs text-muted-foreground">{t('Adjustments are added to the partner’s next payout. If deductions are larger than what they’ve earned, nothing is paid and the rest carries over.')}</p>
       </div>
 
       {/* Payout history */}

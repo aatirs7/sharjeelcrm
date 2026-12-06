@@ -24,12 +24,14 @@ export function PayCoachDialog({
   coachName,
   amountCents,
   count,
+  adjustmentCents = 0,
   defaultMethod,
 }: {
   coachId: string
   coachName: string
   amountCents: number
   count: number
+  adjustmentCents?: number
   defaultMethod: string | null
 }) {
   const router = useRouter()
@@ -48,7 +50,7 @@ export function PayCoachDialog({
           setOpen(false)
           router.refresh()
         } else {
-          toast.error(t('Nothing approved to pay'))
+          toast.error(t('Nothing to pay right now'))
         }
       } catch {
         toast.error(t('Could not record payout'))
@@ -69,10 +71,16 @@ export function PayCoachDialog({
         <DialogHeader>
           <DialogTitle>{t('Pay out {name}', { name: coachName })}</DialogTitle>
           <DialogDescription>
-            {t('Batches {count} approved commissions totalling {amount} into one paid payout.', {
-              count,
-              amount: formatCents(amountCents),
-            })}
+            {adjustmentCents
+              ? t('Pays {count} approved commissions plus {adj} in adjustments, {amount} in total, as one payout.', {
+                  count,
+                  adj: formatCents(adjustmentCents),
+                  amount: formatCents(amountCents),
+                })
+              : t('Batches {count} approved commissions totalling {amount} into one paid payout.', {
+                  count,
+                  amount: formatCents(amountCents),
+                })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

@@ -1,5 +1,6 @@
 import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { db } from '../db'
+import { balances } from '../payouts/balance'
 import {
   coaches,
   commissions,
@@ -155,7 +156,7 @@ export interface PartnerRow {
 /** Every partner with the numbers the hub shows, in a handful of grouped queries. */
 export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
   const { start, end } = monthRange(month)
-  const [cs, profiles, contentAgg, approvedByPlatform, salesM, salesAll, refs, comm, reqs, rewards] = await Promise.all([
+  const [cs, profiles, contentAgg, approvedByPlatform, salesM, salesAll, refs, comm, reqs, rewards, due] = await Promise.all([
     db.select().from(coaches),
     db.select().from(partnerProfiles),
     db
@@ -183,8 +184,6 @@ export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
       .select({
         coachId: commissions.coachId,
         hold: sql<number>`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = 'pending'), 0)::int`,
-        ready: sql<number>`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = 'approved' and ${commissions.payoutId} is null), 0)::int`,
-        readySince: sql<Date | null>`min(${commissions.approvedAt}) filter (where ${commissions.status} = 'approved' and ${commissions.payoutId} is null)`,
         paid: sql<number>`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = 'paid'), 0)::int`,
       })
       .from(commissions)
@@ -199,6 +198,7 @@ export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
       .where(eq(payoutRequests.status, 'pending'))
       .groupBy(payoutRequests.coachId),
     db.select().from(partnerRewards).where(eq(partnerRewards.month, month)),
+    balances(),
   ])
   const by = <T extends { coachId: string | null }>(rows: T[]) => new Map(rows.filter((r) => r.coachId).map((r) => [r.coachId!, r]))
   const prof = new Map(profiles.map((p) => [p.coachId, p]))
@@ -234,8 +234,8 @@ export async function partnerRows(month = nyMonth()): Promise<PartnerRow[]> {
       salesAllTime: sa.get(c.id)?.n ?? 0,
       referralsAllTime: rf.get(c.id)?.n ?? 0,
       holdCents: co?.hold ?? 0,
-      readyCents: co?.ready ?? 0,
-      readySince: co?.readySince ? new Date(co.readySince) : null,
+      readyCents: due.get(c.id)?.dueCents ?? 0,
+      readySince: due.get(c.id)?.oldestApprovedAt ?? null,
       paidCents: co?.paid ?? 0,
       payoutRequestPendingCents: r?.cents ?? 0,
       payoutRequestSince: r?.since ? new Date(r.since) : null,

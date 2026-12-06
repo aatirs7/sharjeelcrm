@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { db } from '../db'
-import { commissions, payouts, coaches } from '../db/schema'
+import { commissionAdjustments, commissions, payouts, coaches } from '../db/schema'
 import { requireAdmin, requireCapability } from '../auth'
 import { recomputeCoachRollups } from '../automations'
 import { postPayoutProof } from '../discord-posts'
@@ -60,11 +60,20 @@ export async function payoutCoach(coachId: string, input: PayoutInput = {}): Pro
       ),
     )
     .returning({ amountCents: commissions.amountCents })
-  if (approved.length === 0) {
+  // Open bonus / deduction / clawback lines ride along in the same payout.
+  const adjusted = await db
+    .update(commissionAdjustments)
+    .set({ payoutId: payout.id })
+    .where(and(eq(commissionAdjustments.coachId, coachId), isNull(commissionAdjustments.payoutId), isNull(commissionAdjustments.voidedAt)))
+    .returning({ amountCents: commissionAdjustments.amountCents })
+  const totalCents = approved.reduce((s, c) => s + c.amountCents, 0) + adjusted.reduce((s, a) => s + a.amountCents, 0)
+  if (totalCents <= 0) {
+    // Nothing to send (or deductions cover it all): put everything back as it was.
+    if (approved.length) await db.update(commissions).set({ status: 'approved', paidAt: null, payoutId: null }).where(eq(commissions.payoutId, payout.id))
+    if (adjusted.length) await db.update(commissionAdjustments).set({ payoutId: null }).where(eq(commissionAdjustments.payoutId, payout.id))
     await db.delete(payouts).where(eq(payouts.id, payout.id))
     return null
   }
-  const totalCents = approved.reduce((s, c) => s + c.amountCents, 0)
   await db.update(payouts).set({ totalCents, buyerCount: approved.length }).where(eq(payouts.id, payout.id))
 
   await recomputeCoachRollups(coachId)
@@ -85,8 +94,8 @@ export async function payoutCoach(coachId: string, input: PayoutInput = {}): Pro
     action: 'payout.paid',
     entity: 'payout',
     entityRef: payout.id.slice(0, 8),
-    summary: `Paid ${(totalCents / 100).toFixed(2)} to ${coach?.name ?? 'coach'} (${approved.length} commissions)`,
-    meta: { payoutId: payout.id, coachId, totalCents, method: input.method ?? null, ref: input.transactionRef ?? null },
+    summary: `Paid ${(totalCents / 100).toFixed(2)} to ${coach?.name ?? 'coach'} (${approved.length} commissions${adjusted.length ? `, ${adjusted.length} adjustments` : ''})`,
+    meta: { payoutId: payout.id, coachId, totalCents, adjustments: adjusted.length, method: input.method ?? null, ref: input.transactionRef ?? null },
   })
 
   revalidatePath('/payouts')

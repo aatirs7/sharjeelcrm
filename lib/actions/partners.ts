@@ -503,6 +503,8 @@ export async function removeAgreementFile(coachId: string): Promise<Result> {
   const t = await getT()
   const who = await staff()
   if (!who) return { ok: false, error: t('You need Partner Hub access for that.') }
+  const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId) })
+  if (!coach) return { ok: false, error: t('Partner not found.') }
   await db.update(partnerProfiles).set({ agreementFileId: null }).where(eq(partnerProfiles.coachId, coachId))
   const version = await recordAgreementVersion(coachId, who.name, 'File removed')
   if (version) await note(coachId, 'contract', `Agreement file removed (version ${version}).`, who.name)

@@ -13,6 +13,7 @@
 import { and, eq, gte, lte, ne } from 'drizzle-orm'
 import { db } from './db'
 import { coaches, commissions, customers, leads, orders, tasks } from './db/schema'
+import { balanceFor } from './payouts/balance'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -161,15 +162,14 @@ export async function recomputeCoachRollups(coachId: string): Promise<void> {
   const revenueCents = paid.reduce((s, o) => s + o.priceCents, 0)
 
   const ledger = await db.select().from(commissions).where(eq(commissions.coachId, coachId))
-  const approvedUnpaid = ledger
-    .filter((c) => c.status === 'approved' && c.payoutId == null)
-    .reduce((s, c) => s + c.amountCents, 0)
+  const due = await balanceFor(coachId)
   const paidCents = ledger.filter((c) => c.status === 'paid').reduce((s, c) => s + c.amountCents, 0)
-  // Reversed commissions (already-paid sales later refunded) are clawed back out
-  // of the coach's balance — "cut from their profit" — so owed can go negative,
-  // meaning the coach owes it back / it nets against future earnings.
-  const reversedCents = ledger.filter((c) => c.status === 'reversed').reduce((s, c) => s + c.amountCents, 0)
-  const owedCents = approvedUnpaid - reversedCents
+  // Reversed commissions (already-paid sales later refunded) still waiting for a
+  // decision count against the balance, so owed can go negative. Once staff
+  // settle one (recovered, written off, or a clawback line), it stops counting
+  // here: a clawback line is already inside due.adjustmentCents.
+  const unresolvedReversedCents = ledger.filter((c) => c.status === 'reversed' && c.needsReview).reduce((s, c) => s + c.amountCents, 0)
+  const owedCents = due.dueCents - unresolvedReversedCents
 
   await db
     .update(coaches)

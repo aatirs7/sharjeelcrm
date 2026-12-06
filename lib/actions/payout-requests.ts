@@ -1,14 +1,15 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '../db'
-import { payoutRequests, commissions, coaches } from '../db/schema'
+import { payoutRequests, coaches } from '../db/schema'
 import { getCurrentCoachId, requireCapability } from '../auth'
 import { payoutCoach } from './payouts'
 import { postAdminNotify } from '../discord-posts'
 import { formatCents } from '../money'
 import { logAudit } from '../audit'
+import { balanceFor } from '../payouts/balance'
 import { getT } from '../i18n/server'
 
 /** A coach requests payout of their approved, unpaid commission (spec §28). */
@@ -17,11 +18,7 @@ export async function requestPayout(note?: string | null): Promise<void> {
   const t = await getT()
   if (!coachId) throw new Error(t('Coach session required'))
 
-  const approved = await db
-    .select()
-    .from(commissions)
-    .where(and(eq(commissions.coachId, coachId), eq(commissions.status, 'approved'), isNull(commissions.payoutId)))
-  const amountCents = approved.reduce((s, c) => s + c.amountCents, 0)
+  const amountCents = (await balanceFor(coachId)).dueCents
   if (amountCents <= 0) throw new Error(t('Nothing available to request'))
 
   // Don't stack requests.

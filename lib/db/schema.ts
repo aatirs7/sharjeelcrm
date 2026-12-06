@@ -385,10 +385,34 @@ export const commissions = pgTable('commissions', {
   // Set when a PAID commission is reversed by a later refund/dispute — the money
   // already went out, so an admin must review/claw back (spec §13).
   needsReview: boolean('needs_review').notNull().default(false),
+  // How a reversed, already-paid commission was settled: recovered | written_off | deducted
+  reviewResolution: text('review_resolution'),
+  reviewedBy: text('reviewed_by'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  reviewNote: text('review_note'),
   tierAtApproval: coachTier('tier_at_approval'), // snapshot
   payoutId: uuid('payout_id').references(() => payouts.id),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+})
+
+// commission_adjustments — manual bonus / deduction / clawback lines. Signed
+// cents. Open (no payout_id, not voided) lines are added to the partner's next
+// payout; the payout claims them atomically.
+export const commissionAdjustments = pgTable('commission_adjustments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  coachId: uuid('coach_id')
+    .notNull()
+    .references(() => coaches.id),
+  amountCents: integer('amount_cents').notNull(), // + bonus, - deduction / clawback
+  kind: text('kind').notNull(), // bonus | deduction | clawback
+  reason: text('reason').notNull(), // staff only, never shown to the partner
+  commissionId: uuid('commission_id').references(() => commissions.id), // the reversed sale, for clawbacks
+  createdBy: text('created_by').notNull(),
+  createdAt: createdAt(),
+  payoutId: uuid('payout_id').references(() => payouts.id),
+  voidedAt: timestamp('voided_at', { withTimezone: true }),
+  voidedBy: text('voided_by'),
 })
 
 // ---------------------------------------------------------------------------

@@ -1,14 +1,18 @@
 import { desc, eq } from 'drizzle-orm'
 import { db } from '../db'
 import { coaches, commissions, payouts } from '../db/schema'
+import { balances } from '../payouts/balance'
 
 export interface CoachPayoutRow {
   coachId: string
   name: string
   promoCode: string | null
   payoutMethod: string | null
-  pendingCents: number // approved but not yet paid (payable now)
+  pendingCents: number // approved commissions not yet paid
   pendingCount: number
+  adjustmentCents: number // open bonus / deduction lines
+  adjustmentCount: number
+  dueCents: number // what the next payout pays: commissions + adjustments
   heldCents: number // still inside the 7-day hold (pending status)
   heldCount: number
   paidCents: number // lifetime paid out
@@ -33,17 +37,18 @@ export async function getPayoutSummary(): Promise<{
   coaches: CoachPayoutRow[]
   history: PayoutHistoryRow[]
 }> {
-  const [coachRows, ledger, payoutRows] = await Promise.all([
+  const [coachRows, ledger, payoutRows, due] = await Promise.all([
     db.select().from(coaches),
     db.select().from(commissions),
     db.select().from(payouts).orderBy(desc(payouts.createdAt)),
+    balances(),
   ])
 
   const coachName = new Map(coachRows.map((c) => [c.id, c.name]))
 
   const rows: CoachPayoutRow[] = coachRows.map((c) => {
     const mine = ledger.filter((l) => l.coachId === c.id)
-    const payable = mine.filter((l) => l.status === 'approved' && l.payoutId == null)
+    const b = due.get(c.id)
     const held = mine.filter((l) => l.status === 'pending')
     const paid = mine.filter((l) => l.status === 'paid')
     return {
@@ -51,15 +56,18 @@ export async function getPayoutSummary(): Promise<{
       name: c.name,
       promoCode: c.promoCode,
       payoutMethod: c.payoutMethod,
-      pendingCents: payable.reduce((s, l) => s + l.amountCents, 0),
-      pendingCount: payable.length,
+      pendingCents: b?.commissionCents ?? 0,
+      pendingCount: b?.commissionCount ?? 0,
+      adjustmentCents: b?.adjustmentCents ?? 0,
+      adjustmentCount: b?.adjustmentCount ?? 0,
+      dueCents: b?.dueCents ?? 0,
       heldCents: held.reduce((s, l) => s + l.amountCents, 0),
       heldCount: held.length,
       paidCents: paid.reduce((s, l) => s + l.amountCents, 0),
     }
   })
   // Coaches with money in play first.
-  rows.sort((a, b) => b.pendingCents - a.pendingCents || b.paidCents - a.paidCents)
+  rows.sort((a, b) => b.dueCents - a.dueCents || b.paidCents - a.paidCents)
 
   const history: PayoutHistoryRow[] = payoutRows.map((p) => ({
     id: p.id,

@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { coaches, leads, orders, commissions, coachContent, payoutRequests } from '@/lib/db/schema'
+import { coaches, leads, orders, commissions, coachContent, payoutRequests, commissionAdjustments } from '@/lib/db/schema'
+import { ADJUSTMENT_KINDS, balanceFor, type AdjustmentKind } from '@/lib/payouts/balance'
 import { getCurrentCoachId, isAdmin } from '@/lib/auth'
 import { getCoachPayouts } from '@/lib/queries/payouts'
 import { getLeaderboard } from '@/lib/queries/leaderboard'
@@ -82,9 +83,14 @@ export default async function CoachDashboard() {
   const ticketsOpened = myLeads.length
   const confirmedBuyers = ledger.filter((c) => c.status === 'approved' || c.status === 'paid').length
   const heldCents = ledger.filter((c) => c.status === 'pending').reduce((s, c) => s + c.amountCents, 0)
-  const approvedCents = ledger
-    .filter((c) => c.status === 'approved' && c.payoutId == null)
-    .reduce((s, c) => s + c.amountCents, 0)
+  // Same rules as the payout itself: approved commissions plus open adjustments.
+  const balance = await balanceFor(coachId!)
+  const approvedCents = balance.dueCents
+  // Partners see the type and amount of an adjustment, never the staff reason.
+  const myAdjustments = await db
+    .select({ id: commissionAdjustments.id, kind: commissionAdjustments.kind, amountCents: commissionAdjustments.amountCents })
+    .from(commissionAdjustments)
+    .where(and(eq(commissionAdjustments.coachId, coachId!), isNull(commissionAdjustments.payoutId), isNull(commissionAdjustments.voidedAt)))
   const paidCents = ledger.filter((c) => c.status === 'paid').reduce((s, c) => s + c.amountCents, 0)
 
   // Next release = the earliest eligibility among still-held commissions.
@@ -111,7 +117,12 @@ export default async function CoachDashboard() {
             value={formatCents(heldCents)}
             sub={nextRelease ? `next releases ${fmtDate(new Date(nextRelease))}` : 'nothing held'}
           />
-          <MetricCard label="Approved (payable)" value={formatCents(approvedCents)} accent="admin" />
+          <MetricCard
+            label="Approved (payable)"
+            value={formatCents(approvedCents)}
+            accent="admin"
+            sub={myAdjustments.length ? myAdjustments.map((a) => `${ADJUSTMENT_KINDS[a.kind as AdjustmentKind] ?? 'Adjustment'} ${a.amountCents > 0 ? '+' : ''}${formatCents(a.amountCents)}`).join(' · ') : undefined}
+          />
           <MetricCard label="Paid to date" value={formatCents(paidCents)} />
           {COMMISSION_MODE === 'flat' ? (
             <MetricCard label="Per referral" value={formatCents(commissionForSale(0, coach))} sub="flat, per completed sale" />

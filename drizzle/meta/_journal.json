@@ -225,6 +225,13 @@
       "when": 1796518686453,
       "tag": "0031_agreement_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796519242871,
+      "tag": "0032_commission_adjustments",
+      "breakpoints": true
     }
   ]
 }
