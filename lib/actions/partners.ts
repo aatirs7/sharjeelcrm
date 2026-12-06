@@ -87,6 +87,7 @@ export interface ProfileInput {
   socials?: PartnerSocials
   linkInBioStatus?: string
   linkInBioSource?: string
+  linkInBioCheckedNow?: boolean // "I checked it today"
   requirements?: ContentRequirement[]
   rewardEligible?: boolean
   rewardTerms?: string
@@ -136,7 +137,12 @@ export async function savePartnerProfile(coachId: string, input: ProfileInput): 
     socials,
     linkInBioStatus: input.linkInBioStatus && LINK_STATUSES.includes(input.linkInBioStatus) ? input.linkInBioStatus : before?.linkInBioStatus ?? 'not_required',
     // Any save that sets a link-in-bio status counts as a fresh check.
-    linkInBioCheckedAt: input.linkInBioStatus && LINK_STATUSES.includes(input.linkInBioStatus) && input.linkInBioStatus !== 'not_required' ? new Date() : before?.linkInBioCheckedAt ?? null,
+    // Only a real check moves the date: the status changed, or someone ticked "checked today".
+    linkInBioCheckedAt:
+      input.linkInBioStatus && LINK_STATUSES.includes(input.linkInBioStatus) && input.linkInBioStatus !== 'not_required' &&
+      (input.linkInBioCheckedNow || input.linkInBioStatus !== before?.linkInBioStatus)
+        ? new Date()
+        : before?.linkInBioCheckedAt ?? null,
     linkInBioSource: clip(input.linkInBioSource, 300),
     requirements: reqs,
     rewardEligible: !!input.rewardEligible,

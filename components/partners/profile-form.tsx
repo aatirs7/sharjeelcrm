@@ -207,6 +207,12 @@ export function ProfileForm({ coachId, initial, staff, canEditCommission }: { co
             <input className={field} placeholder={t('e.g. TikTok bio')} value={v.linkInBioSource ?? ''} onChange={(e) => set('linkInBioSource', e.target.value)} />
           </label>
         </div>
+        {(v.linkInBioStatus ?? 'not_required') !== 'not_required' && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={!!v.linkInBioCheckedNow} onChange={(e) => set('linkInBioCheckedNow', e.target.checked)} />
+            {t('I checked their bio today')}
+          </label>
+        )}
       </section>
 
       <section className="space-y-2">

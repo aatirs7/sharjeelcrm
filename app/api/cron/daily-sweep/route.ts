@@ -5,6 +5,7 @@ import { orders, tasks } from '@/lib/db/schema'
 import { flagExpiringWarranties } from '@/lib/automations'
 import { sweepCommissions, assignMonthlyTiers, finalizePreviousMonth } from '@/lib/commissions'
 import { postWeeklyLeaderboard, postDailyReport, postDueVouchRequests } from '@/lib/discord-posts'
+import { postPartnerAttention } from '@/lib/partners/alert'
 import { closeIdleTickets } from '@/lib/ticket-cleanup'
 import { sweepBlitzCheckouts } from '@/lib/blitz-payments'
 import { scanFraud } from '@/lib/fraud'
@@ -60,6 +61,12 @@ async function handle(req: Request): Promise<NextResponse> {
   const fraudFlagged = await scanFraud()
   const achievementsUnlocked = await assignAchievements()
   const dailyReportPosted = await postDailyReport()
+  let partnerAlerts = 0
+  try {
+    partnerAlerts = await postPartnerAttention()
+  } catch (err) {
+    console.error('[daily-sweep] partner alert failed', err)
+  }
 
   // Close tickets idle for TICKET_IDLE_DAYS (default 3) so the server stays
   // under Discord's 500-channel cap. The hourly poll does this too.
@@ -108,6 +115,7 @@ async function handle(req: Request): Promise<NextResponse> {
     tiersChanged,
     archivedMonth,
     leaderboardPosted,
+    partnerAlerts,
     fraudFlagged,
     achievementsUnlocked,
     dailyReportPosted,
