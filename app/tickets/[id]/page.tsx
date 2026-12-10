@@ -14,6 +14,8 @@ import { Separator } from '@/components/ui/separator'
 import { LeadStatusChanger } from '@/components/leads/lead-status-changer'
 import { LeadNotes } from '@/components/leads/lead-notes'
 import { LeadEmail } from '@/components/leads/lead-email'
+import { BlitzLinkForm } from '@/components/leads/blitz-link-form'
+import { blitzEnabled } from '@/lib/blitz'
 import { ConvertToOrderDialog } from '@/components/leads/convert-to-order-dialog'
 import { ClaimButton } from '@/components/workers/claim-button'
 import { PageHeader } from '@/components/page-header'
@@ -66,6 +68,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   // Saved chats from closed tickets (this deal's and the same buyer's others).
   // Admin only: a chat can contain the login that was delivered.
   const admin = await sessionIsAdmin()
+  const blitzOn = blitzEnabled()
   const transcripts: TranscriptView[] = admin
     ? (
         await db
@@ -224,6 +227,18 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               <div className="text-sm text-muted-foreground">{t('Email (for Stripe match)')}</div>
               <LeadEmail leadId={lead.id} email={lead.email ?? ''} />
             </div>
+            {admin && blitzOn && !recordedOrder && !['payment_received', 'fulfillment', 'completed'].includes(lead.status) && (
+              <>
+                <Separator className="my-3" />
+                <div className="space-y-2">
+                  <div className="text-sm text-muted-foreground">{t('Blitz card link (any amount)')}</div>
+                  <BlitzLinkForm
+                    leadId={lead.id}
+                    defaultDollars={lead.blitzAmountCents ? (lead.blitzAmountCents / 100).toString() : ''}
+                  />
+                </div>
+              </>
+            )}
             <Separator className="my-3" />
             <div className="space-y-2">
               <div className="text-sm text-muted-foreground">{t('Status')}</div>
