@@ -1,6 +1,7 @@
 'use server'
 
 import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '../auth'
@@ -9,6 +10,9 @@ import { setBotAvatar } from '../discord'
 import { logAudit } from '../audit'
 import { titleCase } from '../labels'
 import { getT } from '../i18n/server'
+import { blitzEnabled, createBlitzCheckout } from '../blitz'
+import { crmBaseUrl } from '../app-url'
+import { formatCents } from '../money'
 
 export async function saveLeaderboardRewards(input: {
   first: number | string
@@ -134,4 +138,34 @@ export async function saveCardPaymentLinks(
     meta: { amounts: clean.map((c) => c.amountCents) },
   })
   revalidatePath('/settings')
+}
+
+/**
+ * Admin: a one-off Blitz card checkout for any amount (e.g. the rest a buyer
+ * still owes). Each call makes a fresh order. It is not tied to a ticket, so a
+ * payment through it is confirmed by staff, the same as a shared card link.
+ */
+export async function createBlitzPaymentLink(input: { amount: number | string; note?: string }): Promise<{ url: string; amountCents: number }> {
+  await requireAdmin()
+  const t = await getT()
+  if (!blitzEnabled()) throw new Error(t('Blitz is not switched on'))
+  const amountCents = Math.round(parseDollars(input.amount) * 100)
+  if (!Number.isFinite(amountCents) || amountCents < 100) {
+    throw new Error(t('Enter the amount in dollars, at least $1 (e.g. 1100 or 1.1k)'))
+  }
+  if (amountCents > 5_000_000) throw new Error(t('That amount is too large for one link'))
+  const ref = randomUUID()
+  const bz = await createBlitzCheckout({
+    leadId: ref,
+    amountCents,
+    returnUrl: `${crmBaseUrl()}/api/blitz/return/${ref}`,
+  })
+  const note = String(input.note ?? '').trim().slice(0, 120)
+  await logAudit({
+    action: 'blitz.link',
+    entity: 'blitz',
+    summary: `Made a Blitz payment link for ${formatCents(amountCents)}${note ? ` (${note})` : ''}`,
+    meta: { amountCents, orderId: bz.orderId, url: bz.url, note },
+  })
+  return { url: bz.url, amountCents }
 }

@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { applyBotAvatar, saveCardPaymentLinks, saveCryptoAddresses, saveLeaderboardRewards, saveRepeatCommission } from '@/lib/actions/settings'
+import { applyBotAvatar, createBlitzPaymentLink, saveCardPaymentLinks, saveCryptoAddresses, saveLeaderboardRewards, saveRepeatCommission } from '@/lib/actions/settings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -311,6 +311,66 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
           {pending ? t('Saving…') : t('Save links')}
         </Button>
       </div>
+    </div>
+  )
+}
+
+export function BlitzLinkForm({ enabled }: { enabled: boolean }) {
+  const t = useT()
+  const [pending, startTransition] = useTransition()
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [made, setMade] = useState<{ url: string; amountCents: number } | null>(null)
+
+  function make() {
+    startTransition(async () => {
+      try {
+        const r = await createBlitzPaymentLink({ amount, note })
+        setMade(r)
+        toast.success(t('Payment link ready'))
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : t('Could not make the link'))
+      }
+    })
+  }
+
+  async function copy() {
+    if (!made) return
+    try {
+      await navigator.clipboard.writeText(made.url)
+      toast.success(t('Link copied'))
+    } catch {
+      toast.error(t('Could not copy, select the link and copy it'))
+    }
+  }
+
+  if (!enabled) {
+    return <div className="text-muted-foreground">{t('Blitz is not switched on, so links cannot be made here.')}</div>
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-[110px_1fr_auto] items-end gap-2">
+        <div className="space-y-1.5">
+          <Label>{t('Amount ($)')}</Label>
+          <Input value={amount} inputMode="decimal" placeholder="1100" onChange={(e) => setAmount(e.target.value)} />
+        </div>
+        <div className="space-y-1.5">
+          <Label>{t('Note (optional)')}</Label>
+          <Input value={note} placeholder="DEAL-123 balance" onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <Button onClick={make} disabled={pending || !amount.trim()}>
+          {pending ? t('Making…') : t('Make link')}
+        </Button>
+      </div>
+      {made && (
+        <div className="flex items-center gap-2">
+          <Input readOnly value={made.url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <Button variant="outline" type="button" onClick={copy}>
+            {t('Copy')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
