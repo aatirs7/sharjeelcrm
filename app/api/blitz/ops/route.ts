@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { blitzEnabled, blitzProvider, createBlitzCheckout, getBlitzOrderStatus } from '@/lib/blitz'
 import { sweepBlitzCheckouts } from '@/lib/blitz-payments'
 import { crmBaseUrl } from '@/lib/app-url'
@@ -21,12 +21,41 @@ function authorized(req: Request): boolean {
  *                 idempotency key means repeat checks reuse the same unpaid
  *                 order. Nobody is charged unless someone pays the link.
  *   ?mode=sweep   confirm any paid Blitz checkouts now (same as the hourly poll)
+ *   ?mode=link&amountCents=110000
+ *                 a standalone checkout link for any amount (not tied to a
+ *                 ticket). Each call gets a fresh random ref, so it is always a
+ *                 new order. The CRM never sees its payment: staff Mark Paid.
  */
 export async function GET(req: Request): Promise<NextResponse> {
   if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const mode = new URL(req.url).searchParams.get('mode') ?? 'check'
 
   if (mode === 'sweep') return NextResponse.json(await sweepBlitzCheckouts())
+
+  if (mode === 'link') {
+    const amountCents = Number(new URL(req.url).searchParams.get('amountCents'))
+    if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 1_000_000) {
+      return NextResponse.json({ error: 'amountCents must be a whole number from 100 to 1000000' }, { status: 400 })
+    }
+    try {
+      const ref = randomUUID()
+      const c = await createBlitzCheckout({
+        leadId: ref,
+        amountCents,
+        // Unknown ref: the return route just sends the buyer to Discord.
+        returnUrl: `${crmBaseUrl()}/api/blitz/return/${ref}`,
+      })
+      const raw = await fetch(
+        `https://api.nest.useblitz.co/api/commerce/checkout/orders/${encodeURIComponent(c.orderId)}/status`,
+        { cache: 'no-store' },
+      )
+        .then((r) => r.json())
+        .catch((e) => ({ error: String(e) }))
+      return NextResponse.json({ ok: true, ref, orderId: c.orderId, url: c.url, status: raw })
+    } catch (e) {
+      return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : String(e) })
+    }
+  }
 
   try {
     const c = await createBlitzCheckout({
