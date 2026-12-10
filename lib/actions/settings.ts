@@ -92,6 +92,16 @@ export async function applyBotAvatar(formData?: FormData): Promise<{ avatarUrl: 
   return { avatarUrl: profile.avatarUrl }
 }
 
+const MAX_CARD_LINKS = 100
+
+/** Dollars typed the way people write them: 1100, $1,100, 1.1k. NaN if unreadable. */
+function parseDollars(raw: number | string): number {
+  if (typeof raw === 'number') return raw
+  const m = String(raw ?? '').trim().toLowerCase().replace(/[$,\s]/g, '').match(/^(\d*\.?\d+)(k?)$/)
+  if (!m) return NaN
+  return Number(m[1]) * (m[2] ? 1000 : 1)
+}
+
 /**
  * Card payment links (Square, or any hosted checkout) the bot and website hand
  * to buyers, one per exact amount. Amounts come in as dollars.
@@ -103,11 +113,11 @@ export async function saveCardPaymentLinks(
   const t = await getT()
   const clean: CardPaymentLink[] = []
   const seen = new Set<number>()
-  for (const row of input.slice(0, 30)) {
+  for (const row of input.slice(0, MAX_CARD_LINKS)) {
     const url = String(row.url ?? '').trim()
     if (!url) continue
     if (!/^https:\/\/\S+$/.test(url)) throw new Error(t('Not a valid https link: {url}', { url: url.slice(0, 60) }))
-    const amountCents = Math.round(Number(row.amount) * 100)
+    const amountCents = Math.round(parseDollars(row.amount) * 100)
     if (!Number.isFinite(amountCents) || amountCents <= 0) {
       throw new Error(t('Each link needs the amount it charges, in dollars (e.g. 599)'))
     }
