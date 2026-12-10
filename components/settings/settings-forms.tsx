@@ -303,7 +303,7 @@ export function CardLinksForm({ links }: { links: { amountCents: number; label: 
           variant="outline"
           type="button"
           onClick={() => setRows((r) => [...r, empty])}
-          disabled={rows.length >= 30}
+          disabled={rows.length >= 100}
         >
           {t('Add link')}
         </Button>
