@@ -72,6 +72,8 @@ export async function createBlitzCheckout(input: {
   leadId: string
   amountCents: number
   returnUrl: string
+  /** Optional, shown to the buyer (Blitz: up to 280 chars). */
+  description?: string
 }): Promise<{ url: string; orderId: string }> {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new BlitzError('amount must be a positive whole number of cents', 0)
@@ -86,6 +88,7 @@ export async function createBlitzCheckout(input: {
       checkoutMode: 'REDIRECT',
       externalOrderRef: input.leadId,
       idempotencyKey: `l${input.leadId.replace(/-/g, '')}a${input.amountCents}`,
+      ...(input.description ? { description: input.description.slice(0, 280) } : {}),
     }),
   })
   if (!r.orderId || !r.redirectUrl) throw new BlitzError('Blitz returned no checkout link', 0)

@@ -21,7 +21,7 @@ function authorized(req: Request): boolean {
  *                 idempotency key means repeat checks reuse the same unpaid
  *                 order. Nobody is charged unless someone pays the link.
  *   ?mode=sweep   confirm any paid Blitz checkouts now (same as the hourly poll)
- *   ?mode=link&amountCents=110000
+ *   ?mode=link&amountCents=110000&description=TikTok%20Shop%20Account
  *                 a standalone checkout link for any amount (not tied to a
  *                 ticket). Each call gets a fresh random ref, so it is always a
  *                 new order. The CRM never sees its payment: staff Mark Paid.
@@ -33,7 +33,9 @@ export async function GET(req: Request): Promise<NextResponse> {
   if (mode === 'sweep') return NextResponse.json(await sweepBlitzCheckouts())
 
   if (mode === 'link') {
-    const amountCents = Number(new URL(req.url).searchParams.get('amountCents'))
+    const params = new URL(req.url).searchParams
+    const amountCents = Number(params.get('amountCents'))
+    const description = params.get('description')?.trim() || undefined
     if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 1_000_000) {
       return NextResponse.json({ error: 'amountCents must be a whole number from 100 to 1000000' }, { status: 400 })
     }
@@ -42,6 +44,7 @@ export async function GET(req: Request): Promise<NextResponse> {
       const c = await createBlitzCheckout({
         leadId: ref,
         amountCents,
+        description,
         // Unknown ref: the return route just sends the buyer to Discord.
         returnUrl: `${crmBaseUrl()}/api/blitz/return/${ref}`,
       })
