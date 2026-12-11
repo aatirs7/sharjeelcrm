@@ -204,6 +204,18 @@ types). Turbopack **dev** can mis-order CSS variants — verify responsive layou
 
 ## 10. Session log
 
+### 2026-12-11: Blitz return page and webhook racing on the customer insert
+
+At 21:40:32Z the webhook's sweep and the return page recorded the same Blitz payment at
+once; the webhook's `insert into customers` hit `customers_discord_username_unique` and
+was logged as an error (the sale itself was recorded once). `lib/deal.ts` now inserts the
+customer with `onConflictDoNothing` on the username and reads the winner's row. New
+`recordOrderForLead` returns `{ orderId, created }` (`createOrderForLead` wraps it), and
+`recordForLead` (`lib/square-payments.ts`) returns `already` without re-posting
+"Payment received" when another path created the order first. One order per ticket was
+already enforced by `orders_lead_id_unique`. Verified by typecheck, lint and build only;
+no test suite exists and the only DB is production, so the race was not reproduced.
+
 ### 2026-12-11: crons stop keeping Neon awake
 
 Neon autosuspends after 5 idle minutes. The crypto and ops crons ran every 5 minutes and

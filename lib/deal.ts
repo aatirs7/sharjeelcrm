@@ -31,6 +31,23 @@ export async function createOrderForLead(
   input: CreateOrderInput,
   opts: { markCompleted?: boolean } = {},
 ): Promise<string> {
+  return (await recordOrderForLead(leadId, input, opts)).orderId
+}
+
+/**
+ * createOrderForLead, also saying whether this call created the order
+ * (`created: false` when the ticket already had one, including when another
+ * payment path won a race). Callers that tell the buyer use it to tell them once.
+ */
+export async function recordOrderForLead(
+  leadId: string,
+  input: CreateOrderInput,
+  opts: { markCompleted?: boolean } = {},
+): Promise<{ orderId: string; created: boolean }> {
+  const reused = async (orderId: string, lead: typeof leads.$inferSelect, markCompleted: boolean) => ({
+    orderId: await reuseOrder(orderId, lead, markCompleted),
+    created: false,
+  })
   const markCompleted = opts.markCompleted ?? true
   const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId) })
   if (!lead) throw new Error('Deal not found')
@@ -38,7 +55,7 @@ export async function createOrderForLead(
   // One ticket is one sale. If it already has an order (Mark Paid then Mark
   // Completed, or a synced card charge), reuse it rather than double-count.
   const existingOrder = await db.query.orders.findFirst({ where: eq(orders.leadId, leadId) })
-  if (existingOrder) return reuseOrder(existingOrder.id, lead, markCompleted)
+  if (existingOrder) return reused(existingOrder.id, lead, markCompleted)
 
   // Recognize repeat customers by stable Discord id first (§30), then username.
   let customer = lead.discordUserId
@@ -51,6 +68,9 @@ export async function createOrderForLead(
   }
   if (!customer) {
     const avatarUrl = lead.discordUserId ? await getUserAvatarUrl(lead.discordUserId) : null
+    // Two payment paths racing (Blitz return page + webhook) can both get
+    // here. The username is unique: the loser inserts nothing and reads the
+    // winner's row, so both record against the same customer.
     const [created] = await db
       .insert(customers)
       .values({
@@ -59,8 +79,13 @@ export async function createOrderForLead(
         avatarUrl,
         displayName: lead.discordUsername,
       })
+      .onConflictDoNothing({ target: customers.discordUsername })
       .returning()
-    customer = created
+    customer = created ?? (await db.query.customers.findFirst({ where: eq(customers.discordUsername, lead.discordUsername) }))
+    if (!customer) throw new Error('Could not record the customer')
+    if (!created && lead.discordUserId && !customer.discordId) {
+      await db.update(customers).set({ discordId: lead.discordUserId }).where(eq(customers.id, customer.id))
+    }
   } else if (lead.discordUserId && !customer.discordId) {
     // Backfill the Discord id on an older username-keyed customer.
     await db.update(customers).set({ discordId: lead.discordUserId }).where(eq(customers.id, customer.id))
@@ -120,7 +145,7 @@ export async function createOrderForLead(
   if (!order) {
     const winner = await db.query.orders.findFirst({ where: eq(orders.leadId, leadId) })
     if (!winner) throw new Error('Could not record the sale')
-    return reuseOrder(winner.id, lead, markCompleted)
+    return reused(winner.id, lead, markCompleted)
   }
 
   if (markCompleted) {
@@ -158,7 +183,7 @@ export async function createOrderForLead(
   )
   // The review + referral prompt is not sent here; it is scheduled via
   // `vouchDueAt` and delivered by the daily sweep a couple of days later.
-  return order.id
+  return { orderId: order.id, created: true }
 }
 
 const DAY_MS = 86_400_000

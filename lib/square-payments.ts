@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lte } from 'drizzle-orm'
 import { db } from './db'
 import { leads, orders, products } from './db/schema'
-import { createOrderForLead } from './deal'
+import { recordOrderForLead } from './deal'
 import { recomputeOrderRollups } from './automations'
 import { postToChannel } from './discord'
 import { postAdminNotify } from './discord-posts'
@@ -65,7 +65,7 @@ export async function recordForLead(leadId: string, payment: SquarePayment): Pro
     .set({ status: 'payment_received', paymentMethod: 'card', paymentRef: payment.id })
     .where(eq(leads.id, lead.id))
 
-  await createOrderForLead(
+  const { created } = await recordOrderForLead(
     lead.id,
     {
       packageName: product?.name ?? 'TikTok Shop Account',
@@ -74,6 +74,9 @@ export async function recordForLead(leadId: string, payment: SquarePayment): Pro
     },
     { markCompleted: false },
   )
+  // Another path (Blitz return page vs webhook) recorded it a moment earlier:
+  // the buyer has been told already, and it must not count twice.
+  if (!created) return { kind: 'already', paymentId: payment.id }
 
   if (lead.discordChannelId) {
     await postToChannel(lead.discordChannelId, {
