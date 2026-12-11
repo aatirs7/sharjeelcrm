@@ -78,19 +78,36 @@ export async function createBlitzCheckout(input: {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new BlitzError('amount must be a positive whole number of cents', 0)
   }
-  const r = await blitzFetch<{ orderId?: string; redirectUrl?: string }>('/api/commerce/integration/checkout', {
-    method: 'POST',
-    body: JSON.stringify({
-      amountMinorUnits: String(input.amountCents),
-      currency: 'USD',
-      provider: blitzProvider(),
-      returnUrl: input.returnUrl,
-      checkoutMode: 'REDIRECT',
-      externalOrderRef: input.leadId,
-      idempotencyKey: `l${input.leadId.replace(/-/g, '')}a${input.amountCents}`,
-      ...(input.description ? { description: input.description.slice(0, 280) } : {}),
-    }),
-  })
+  const primary = blitzProvider()
+  const request = (provider: 'STRIPE' | 'PAYPAL') =>
+    blitzFetch<{ orderId?: string; redirectUrl?: string }>('/api/commerce/integration/checkout', {
+      method: 'POST',
+      body: JSON.stringify({
+        amountMinorUnits: String(input.amountCents),
+        currency: 'USD',
+        provider,
+        returnUrl: input.returnUrl,
+        checkoutMode: 'REDIRECT',
+        externalOrderRef: input.leadId,
+        // The primary provider keeps the original key so existing orders are
+        // still reused; the fallback gets its own so Blitz doesn't hand back
+        // the refused order.
+        idempotencyKey: `l${input.leadId.replace(/-/g, '')}a${input.amountCents}${provider === primary ? '' : `p${provider[0]}`}`,
+        ...(input.description ? { description: input.description.slice(0, 280) } : {}),
+      }),
+    })
+  let r: { orderId?: string; redirectUrl?: string }
+  try {
+    r = await request(primary)
+  } catch (e) {
+    // Blitz switches a rail off on its side ("Card checkout is not currently
+    // available", 409). The other rail is still a real Blitz checkout, so the
+    // buyer can pay and the CRM still confirms it the same way.
+    if (!(e instanceof BlitzError) || e.status !== 409) throw e
+    const other = primary === 'STRIPE' ? 'PAYPAL' : 'STRIPE'
+    console.warn(`[blitz] ${primary} refused (${e.message}); retrying with ${other}`)
+    r = await request(other)
+  }
   if (!r.orderId || !r.redirectUrl) throw new BlitzError('Blitz returned no checkout link', 0)
   return { url: r.redirectUrl, orderId: r.orderId }
 }
