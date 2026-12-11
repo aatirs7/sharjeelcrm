@@ -254,6 +254,68 @@ export async function scanSolana(address: string, cursor: string | null, since: 
   return { incoming, cursor: last }
 }
 
+// ------------------------------------------------ cheap "anything new?" checks
+//
+// Used by the cron gate (lib/crypto/precheck.ts) before the database is
+// touched. Each one is a superset of what the matching scan above accepts in
+// the window: it may say yes for something the scan then ignores (an
+// outgoing transaction, one not yet deep enough), never no for a payment the
+// scan would record. A "no" only delays a payment to the next hourly full
+// scan, which still finds it through the stored cursors.
+
+/** A transaction paying the wallet in one of the last `blocks` Bitcoin blocks, or still unconfirmed. */
+export async function bitcoinRecent(address: string, blocks: number): Promise<boolean> {
+  const [tip, txs] = await Promise.all([
+    getJson<number>('https://mempool.space/api/blocks/tip/height'),
+    getJson<(MempoolTx & { status: { block_height?: number } })[]>(`https://mempool.space/api/address/${address}/txs`),
+  ])
+  return txs.some((t) => {
+    if (!t.vout.some((o) => o.scriptpubkey_address === address)) return false
+    // Unconfirmed: it will confirm in a later block, so keep checking. Judged by
+    // block height, not block time: miner timestamps can lag well behind.
+    if (!t.status.confirmed || t.status.block_height == null) return true
+    return t.status.block_height > tip - blocks
+  })
+}
+
+/** ETH or USDT into the wallet at or after `since` (the same reader the scan uses). */
+export async function ethereumRecent(address: string, since: Date): Promise<boolean> {
+  return (await scanEthereum(address, since)).incoming.length > 0
+}
+
+/** Any USDT (BEP20) transfer into the wallet in the last `windowMs`, confirmed or not. */
+export async function bscRecent(address: string, windowMs: number): Promise<boolean> {
+  const head = parseInt(await rpc<string>(BSC_RPC(), 'eth_blockNumber', []), 16)
+  // Size the block range from the measured block time rather than assuming one.
+  const probe = 1000
+  const [a, b] = await Promise.all([
+    rpc<{ timestamp: string }>(BSC_RPC(), 'eth_getBlockByNumber', ['0x' + head.toString(16), false]),
+    rpc<{ timestamp: string }>(BSC_RPC(), 'eth_getBlockByNumber', ['0x' + (head - probe).toString(16), false]),
+  ])
+  const msPerBlock = Math.max(100, ((parseInt(a.timestamp, 16) - parseInt(b.timestamp, 16)) * 1000) / probe)
+  const span = Math.min(Math.ceil(windowMs / msPerBlock) + 1, 4 * 2500)
+  const topicTo = '0x' + address.slice(2).toLowerCase().padStart(64, '0')
+  for (let to = head; to > head - span; to -= 2500) {
+    const from = Math.max(head - span + 1, to - 2499)
+    const logs = await rpc<RpcLog[]>(BSC_RPC(), 'eth_getLogs', [
+      { fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16), address: USDT_BSC, topics: [TRANSFER_TOPIC, null, topicTo] },
+    ])
+    if (logs.length) return true
+  }
+  return false
+}
+
+/** Any successful Solana transaction touching the wallet in the last `windowMs`. */
+export async function solanaRecent(address: string, windowMs: number): Promise<boolean> {
+  const sigs = await rpc<(SolSig & { blockTime?: number | null })[]>(SOL_RPC(), 'getSignaturesForAddress', [
+    address,
+    { limit: 20, commitment: 'confirmed' },
+  ])
+  const since = Date.now() - windowMs
+  // No block time reported: can't rule it out, so count it.
+  return sigs.some((s) => !s.err && (s.blockTime == null || s.blockTime * 1000 >= since))
+}
+
 export function explorerUrl(chain: Chain, txHash: string): string {
   const hash = txHash.split(':')[0]
   switch (chain) {

@@ -104,7 +104,9 @@ export default async function OperationsPage({
   const selected = sp.item ? await db.query.opsItems.findFirst({ where: eq(opsItems.id, sp.item) }) : null
 
   const lastRun = health?.lastRunAt ? new Date(health.lastRunAt) : null
-  const stale = !lastRun || now.getTime() - lastRun.getTime() > 20 * 60_000
+  // Quiet hours get one full check an hour (app/api/cron/ops), so only past
+  // about 75 minutes does a missing check mean something is wrong.
+  const stale = !lastRun || now.getTime() - lastRun.getTime() > 75 * 60_000
   const status = !lastRun
     ? t('not checked yet')
     : t('checked {age} ago', { age: ageText(now.getTime() - lastRun.getTime()) })

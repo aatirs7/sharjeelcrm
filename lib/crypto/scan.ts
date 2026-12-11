@@ -6,9 +6,10 @@ import { createOrderForLead } from '../deal'
 import { postToChannel } from '../discord'
 import { postAdminNotify } from '../discord-posts'
 import { formatCents } from '../money'
-import { assetFor, cryptoAutoEnabled, formatUnits, getRates, usdCentsFor, type Asset } from './assets'
+import { cryptoAutoEnabled, formatUnits, getRates, usdCentsFor, type Asset } from './assets'
 import { explorerUrl, scanBitcoin, scanBsc, scanEthereum, scanSolana, type Chain, type Incoming, type ScanResult } from './chains'
 import { cancelOpenQuotes } from './quotes'
+import { mirroredWallets, sameWallets, walletsFrom, type Wallets } from './precheck'
 
 const PAID_MESSAGE = 'Thanks, your payment is confirmed! We will send your login details within 24-48 hours.'
 const DUST_CENTS = 100 // incoming payments worth under $1 are spam/dust: kept, never alerted
@@ -20,23 +21,15 @@ export type Outcome = 'matched' | 'unmatched' | 'late' | 'duplicate' | 'ignored'
 
 export interface ScanSummary {
   enabled: boolean
+  // Whether CRYPTO_WALLETS_MIRROR (read by the cron gate) matches Settings.
+  // 'mismatch' or 'missing': payments still confirm, but only on the hourly scan.
+  walletMirror?: 'match' | 'mismatch' | 'missing'
   chains: Record<string, { ok: boolean; found: number; error?: string }>
   outcomes: Partial<Record<Outcome, number>>
 }
 
-interface Wallets {
-  btc: string | null
-  evm: string | null
-  sol: string | null
-  usdt: boolean
-  eth: boolean
-}
-
 async function walletAddresses(): Promise<Wallets> {
-  const list = await getSetting('cryptoAddresses')
-  const by = (a: Asset) => list.find((w) => assetFor(w.coin) === a)?.address?.trim() || null
-  const evm = by('USDT') ?? by('ETH')
-  return { btc: by('BTC'), evm, sol: by('SOL'), usdt: !!by('USDT'), eth: !!by('ETH') }
+  return walletsFrom(await getSetting('cryptoAddresses'))
 }
 
 /**
@@ -212,6 +205,9 @@ export async function runCryptoScan(): Promise<ScanSummary> {
   const summary: ScanSummary = { enabled: cryptoAutoEnabled(), chains: {}, outcomes: {} }
   if (!summary.enabled) return summary
   const w = await walletAddresses()
+  const mirror = mirroredWallets()
+  summary.walletMirror = !mirror ? 'missing' : sameWallets(mirror, w) ? 'match' : 'mismatch'
+  if (summary.walletMirror !== 'match') console.warn('[crypto] CRYPTO_WALLETS_MIRROR is', summary.walletMirror)
   const rates = await getRates(4000)
 
   const jobs: { chain: Chain; run: (s: Awaited<ReturnType<typeof stateFor>>) => Promise<ScanResult> }[] = []

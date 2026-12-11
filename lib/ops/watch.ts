@@ -9,9 +9,11 @@ import { approvedArticles } from './knowledge'
 import { dealFacts } from './facts'
 import { postOpsAlerts } from './alerts'
 import { opsAiSwitchedOn } from './assistant-access'
+import { isTicketChannel } from './gate'
 
 /**
- * The Operations watcher, every 5 minutes (/api/cron/ops):
+ * The Operations watcher (/api/cron/ops: every 5 minutes while tickets are
+ * active, at least hourly; see lib/ops/gate.ts):
  *  1. reads tickets that changed since last time and works out who is waiting
  *  2. turns that, and the orders table, into a list of things that need doing
  *  3. alerts staff about new ones (once alerts are switched on)
@@ -166,7 +168,7 @@ async function watch(summary: WatchSummary, dryRun: boolean, guildId: string, st
 
   // ------------------------------------------------------------ 1. tickets
   const chans = await listGuildChannels(guildId)
-  const tickets = chans.filter((c) => c.type === 0 && /^ticket-/i.test(c.name))
+  const tickets = chans.filter(isTicketChannel)
   summary.tickets = tickets.length
   const ticketIds = new Set(tickets.map((c) => c.id))
   const scans = await db.select().from(opsTicketScans)

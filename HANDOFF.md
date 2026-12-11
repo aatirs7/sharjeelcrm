@@ -1,6 +1,6 @@
 # The Desk — TikTok Shop CRM · Handoff
 
-_Last updated: 2026-08-12_
+_Last updated: 2026-12-11_
 
 Internal CRM for a Discord-based TikTok Shop account sales operation. Tracks every
 buyer from ticket-opened → order → delivered → warranty, plus revenue, affiliates,
@@ -158,6 +158,7 @@ netProfitCents      = profit - commission
 | `DISCORD_PUBLIC_KEY` | Discord | verify interaction signatures (must be 64 chars — beware CRLF) |
 | `BOT_APP_ID` | Discord | app id |
 | `DISCORD_WEBHOOK_SECRET` | self | shared secret for lead/ticket-tag endpoints |
+| `CRYPTO_WALLETS_MIRROR` | copy of Settings crypto wallets (JSON) | lets the crypto cron check the chains without waking Neon. Set in production 2026-12-11. Update and redeploy whenever wallets change in Settings |
 
 Set locally in `.env.local` (gitignored). `.env.example` documents each. On Vercel they're
 set for production/preview/development. **Secrets go in env files only — never in chat.**
@@ -190,3 +191,41 @@ types). Turbopack **dev** can mis-order CSS variants — verify responsive layou
 3. **Email matching** — reps must enter buyer emails on tickets for Stripe charges to link;
    two known charges (Aiden Rubalcava / Mark McCabe) are currently unlinked.
 4. Real delivery-proof file upload (currently a URL field).
+5. **ETH wallet scan broken since 2026-11-24.** Blockscout's `internal-transactions?filter=to`
+   returns 500 for the shop's EVM wallet, so `scanEthereum` throws and ETH / USDT-ERC20 payments
+   are not auto-confirmed (BTC, BSC and SOL are fine). Not fixed on purpose: once the scan works
+   again it will read every payment since then, and any that staff already settled with Mark Paid
+   could be matched to a still-open quote. Fix by making the internal-transactions call optional,
+   after first marking the payments received since 2026-11-24 as seen in `crypto_payments`.
+6. Ops "customer waiting" alerts on a quiet ticket can now arrive up to an hour late (see the
+   session log for 2026-12-11). `replyHours` lives in the DB, so the gate can't see that deadline.
+
+---
+
+## 10. Session log
+
+### 2026-12-11: crons stop keeping Neon awake
+
+Neon autosuspends after 5 idle minutes. The crypto and ops crons ran every 5 minutes and
+both touched the DB on every run, so it never slept. Each now asks the outside service
+first and touches the DB only when something is new.
+
+- **Ops** (`app/api/cron/ops/route.ts`, `lib/ops/gate.ts`): one Discord call lists the
+  channels; a full pass runs only if a `ticket-*` channel got a message or was opened in
+  the last 12 minutes. Runs at UTC minute 0 to 4 always do a full pass, sharing the wake
+  the hourly Discord poll causes anyway; they cover delays, refunds, chargebacks, snoozes,
+  reminders and closed tickets. Nothing is lost by skipping: the pass compares each
+  ticket's `last_message_id` with the stored one. The ops health alert now waits 2 hours
+  (was 1) and the Operations page shows "stale" after 75 minutes (was 20).
+- **Crypto** (`app/api/cron/crypto/route.ts`, `lib/crypto/precheck.ts`, checks in
+  `lib/crypto/chains.ts`): reads wallets from `CRYPTO_WALLETS_MIRROR`, asks each chain
+  whether anything arrived recently (BTC: last 6 blocks or unconfirmed; ETH/BSC/SOL: last
+  20 minutes, BSC block range sized from measured block time) and runs the unchanged full
+  scan only then, plus always at UTC minute 0 to 4. Cursors, `since` and the unique
+  `(chain, tx, asset)` claim are untouched, so the hourly scan picks up anything a check
+  missed and nothing is recorded twice. A failing check skips (the hourly scan records
+  and alerts). No mirror means every run is a full scan, as before. The scan result
+  now includes `walletMirror: match | mismatch | missing`.
+- Verified: typecheck, lint, build; gates run against live Discord and chain APIs
+  (activity and quiet paths, hourly slot, bad mirror falls back). There are no tests in
+  this repo. Found the ETH scan failing since 2026-11-24 (open item 5).
