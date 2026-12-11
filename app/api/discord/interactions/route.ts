@@ -175,7 +175,7 @@ async function postPaymentPicker(channelId: string, productName: string, priceTe
     embeds: [
       {
         title: '💳 How would you like to pay?',
-        description: `**${productName}**: ${priceText}\n\nPay by card through our secure checkout, or send crypto to one of our wallets. Either way a team member confirms it right here.`,
+        description: `**${productName}**: ${priceText}\n\nPay online through our secure checkout (Apple Pay, Google Pay, PayPal or card), or send crypto to one of our wallets. Either way your payment is confirmed right here.`,
         color: 0x2f66e6,
       },
     ],
@@ -183,7 +183,7 @@ async function postPaymentPicker(channelId: string, productName: string, priceTe
       {
         type: 1,
         components: [
-          { type: 2, style: 3, label: 'Card', emoji: { name: '💳' }, custom_id: `pay:card:${channelId}` },
+          { type: 2, style: 3, label: 'Apple Pay / PayPal / Card', emoji: { name: '💳' }, custom_id: `pay:card:${channelId}` },
           { type: 2, style: 1, label: 'Crypto', emoji: { name: '🪙' }, custom_id: `pay:crypto:${channelId}` },
         ],
       },
@@ -472,17 +472,17 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
           await postToChannel(channelId, {
             embeds: [
               {
-                title: '💳 Pay by card',
+                title: '💳 Pay securely',
                 description:
                   `**${product.name}**: ${priceText}\n\n` +
                   (automatic
-                    ? 'Tap the button below to pay securely by card. This ticket updates automatically once your payment goes through.'
-                    : 'Tap the button below to pay securely by card. Once you have paid, post a screenshot of your receipt here and a team member will confirm it.'),
+                    ? 'Tap the button below to pay securely with Apple Pay, Google Pay, PayPal or card. This ticket updates automatically once your payment goes through.'
+                    : 'Tap the button below to pay securely. Once you have paid, post a screenshot of your receipt here and a team member will confirm it.'),
                 color: 0x22c55e,
               },
             ],
             components: [
-              { type: 1, components: [{ type: 2, style: 5, label: 'Pay by card', emoji: { name: '🔒' }, url }] },
+              { type: 1, components: [{ type: 2, style: 5, label: 'Pay now', emoji: { name: '🔒' }, url }] },
             ],
           })
           await postAdminNotify(
@@ -497,7 +497,7 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
             ],
             0x3b82f6
           )
-          return NextResponse.json({ type: 4, data: { content: 'Your secure card payment link is posted above.', flags: EPHEMERAL } })
+          return NextResponse.json({ type: 4, data: { content: 'Your secure payment link is posted above.', flags: EPHEMERAL } })
         }
         // No link at all for this amount: staff send one by hand.
         await db
@@ -507,8 +507,8 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
         await postToChannel(channelId, {
           embeds: [
             {
-              title: '💳 Card payment',
-              description: `**${product.name}**: ${priceText}\n\nA team member will send your secure card payment link here shortly.`,
+              title: '💳 Payment link',
+              description: `**${product.name}**: ${priceText}\n\nA team member will send your secure payment link here shortly.`,
               color: 0x3b82f6,
             },
           ],
@@ -518,7 +518,7 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
           [dealLine, customerLine, productLine, `${processor} checkout is unavailable and no payment link is saved for ${formatCents(price)}. Send the buyer a link by hand.`],
           0xf59e0b
         )
-        return NextResponse.json({ type: 4, data: { content: 'Noted, a team member will send your card payment link shortly.', flags: EPHEMERAL } })
+        return NextResponse.json({ type: 4, data: { content: 'Noted, a team member will send your payment link shortly.', flags: EPHEMERAL } })
       }
 
       if (method === 'crypto') {
