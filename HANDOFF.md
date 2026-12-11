@@ -213,7 +213,11 @@ customer with `onConflictDoNothing` on the username and reads the winner's row. 
 `recordOrderForLead` returns `{ orderId, created }` (`createOrderForLead` wraps it), and
 `recordForLead` (`lib/square-payments.ts`) returns `already` without re-posting
 "Payment received" when another path created the order first. One order per ticket was
-already enforced by `orders_lead_id_unique`. Verified by typecheck, lint and build only;
+already enforced by `orders_lead_id_unique`. Follow-up: the caller that loses the order
+insert no longer repeats the delivery task, commission and rollups (the delivery task is
+check-then-insert with no unique index, so doing it concurrently could add a second one),
+and the commission insert is `onConflictDoNothing` on `commissions_order_id_unique`, so a
+second call never errors or posts a second "Commission created". Verified by typecheck, lint and build only;
 no test suite exists and the only DB is production, so the race was not reproduced.
 
 ### 2026-12-11: crons stop keeping Neon awake

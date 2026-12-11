@@ -145,7 +145,11 @@ export async function recordOrderForLead(
   if (!order) {
     const winner = await db.query.orders.findFirst({ where: eq(orders.leadId, leadId) })
     if (!winner) throw new Error('Could not record the sale')
-    return reused(winner.id, lead, markCompleted)
+    // The winner is running the delivery task, commission and rollups right
+    // now. Repeating them at the same moment could add a second delivery task
+    // (it is check-then-insert), so only close the deal if asked.
+    if (markCompleted) await db.update(leads).set({ status: 'completed' }).where(eq(leads.id, leadId))
+    return { orderId: winner.id, created: false }
   }
 
   if (markCompleted) {

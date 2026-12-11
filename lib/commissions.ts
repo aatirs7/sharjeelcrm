@@ -91,13 +91,20 @@ export async function syncOrderCommission(orderId: string): Promise<void> {
         }
       }
     }
-    await db.insert(commissions).values({
-      orderId: order.id,
-      coachId: order.sourceCoachId!,
-      amountCents: order.commissionCents,
-      status: 'pending',
-      eligibleAt,
-    })
+    // One commission per order (commissions_order_id_unique): a second call
+    // at the same moment inserts nothing and says nothing.
+    const inserted = await db
+      .insert(commissions)
+      .values({
+        orderId: order.id,
+        coachId: order.sourceCoachId!,
+        amountCents: order.commissionCents,
+        status: 'pending',
+        eligibleAt,
+      })
+      .onConflictDoNothing({ target: commissions.orderId })
+      .returning({ id: commissions.id })
+    if (!inserted.length) return recomputeCoachRollups(order.sourceCoachId!)
     const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, order.sourceCoachId!) })
     await postAdminNotify(
       '💵 Commission created',
