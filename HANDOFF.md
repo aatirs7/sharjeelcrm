@@ -1,6 +1,6 @@
 # The Desk — TikTok Shop CRM · Handoff
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-12_
 
 Internal CRM for a Discord-based TikTok Shop account sales operation. Tracks every
 buyer from ticket-opened → order → delivered → warranty, plus revenue, affiliates,
@@ -191,18 +191,34 @@ types). Turbopack **dev** can mis-order CSS variants — verify responsive layou
 3. **Email matching** — reps must enter buyer emails on tickets for Stripe charges to link;
    two known charges (Aiden Rubalcava / Mark McCabe) are currently unlinked.
 4. Real delivery-proof file upload (currently a URL field).
-5. **ETH wallet scan broken since 2026-11-24.** Blockscout's `internal-transactions?filter=to`
-   returns 500 for the shop's EVM wallet, so `scanEthereum` throws and ETH / USDT-ERC20 payments
-   are not auto-confirmed (BTC, BSC and SOL are fine). Not fixed on purpose: once the scan works
-   again it will read every payment since then, and any that staff already settled with Mark Paid
-   could be matched to a still-open quote. Fix by making the internal-transactions call optional,
-   after first marking the payments received since 2026-11-24 as seen in `crypto_payments`.
+5. ~~ETH wallet scan broken since 2026-11-24~~: fixed 2026-12-12, see the session log.
 6. Ops "customer waiting" alerts on a quiet ticket can now arrive up to an hour late (see the
    session log for 2026-12-11). `replyHours` lives in the DB, so the gate can't see that deadline.
 
 ---
 
 ## 10. Session log
+
+### 2026-12-12: ETH wallet scan working again
+
+Since 2026-11-24 every ETH scan failed: Blockscout's address endpoints answer 500 for the
+shop's EVM wallet (internal-transactions always, the others most of the time, and its v1
+API too). `scanEthereum` (`lib/crypto/chains.ts`) now reads Routescan's free
+Etherscan-compatible API (`ETH_EXPLORER_API` overrides it). The internal-transactions
+list is optional: if it fails, plain ETH and USDT are still scanned and a warning is
+logged. Routescan gives no log index, so USDT keys (`<tx>:<logIndex>`) come from the
+transaction receipt over RPC, which is the same key format as before.
+
+Before the change, I made a read-only list of everything paid into the wallet since the ETH
+scan started (`since` 2026-11-23 08:27Z). There were no ETH, internal ETH or USDT-ERC20
+transfers in that window, and `crypto_payments` has never held an `eth` row, so there was
+nothing to mark as seen and nothing could be double-counted. **No database write was made.**
+The wallet did receive **USDC** (ERC-20): 900 on 2026-12-01 and 800 on 2026-12-03 (plus
+older USDC and a lookalike spoof token). The CRM does not support USDC, so these were
+never scanned; staff should check that they were credited by hand. Verified: tsc, eslint,
+build; the new scan run live (0 items since the scan start, older ETH and the 2026-11-17
+contract-sent ETH found when widened, the failed 2026-11-18 transfer excluded, USDT key and
+amount checked against on-chain logs).
 
 ### 2026-12-11: Blitz return page and webhook racing on the customer insert
 

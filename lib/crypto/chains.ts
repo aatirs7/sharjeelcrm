@@ -2,7 +2,7 @@ import type { Asset } from './assets'
 
 /**
  * Readers for payments into the shop's wallets, one per chain, using free
- * public services (no keys): mempool.space for Bitcoin, Blockscout and a
+ * public services (no keys): mempool.space for Bitcoin, Routescan and a
  * public RPC for Ethereum, a public RPC for BSC, and Solana's public RPC.
  * Each returns only confirmed, successful, incoming payments at or after
  * `since`. Anything still unconfirmed is left for a later scan.
@@ -32,7 +32,6 @@ const SOL_PER_RUN = 15
 const ETH_RPC = () => process.env.ETH_RPC_URL || 'https://ethereum-rpc.publicnode.com'
 const BSC_RPC = () => process.env.BSC_RPC_URL || 'https://bsc-rpc.publicnode.com'
 const SOL_RPC = () => process.env.SOL_RPC_URL || 'https://api.mainnet-beta.solana.com'
-const BLOCKSCOUT = 'https://eth.blockscout.com/api/v2'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -91,63 +90,86 @@ export async function scanBitcoin(address: string, since: Date): Promise<ScanRes
 
 // ---------------------------------------------------------------- Ethereum
 
-interface BsTx {
+// Routescan's free Etherscan-compatible API (no key). Blockscout was used
+// until 2026-12: its address endpoints started answering 500 for this wallet.
+const ETH_EXPLORER = () => process.env.ETH_EXPLORER_API || 'https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api'
+
+interface EsTx {
   hash: string
-  status: string | null
+  to: string
   value: string
-  confirmations?: number
-  timestamp: string
-  to?: { hash?: string } | null
+  timeStamp: string
+  blockNumber: string
+  isError?: string
+  txreceipt_status?: string
 }
-interface BsInternal {
-  transaction_hash: string
-  index: number
-  success: boolean
-  value: string
-  block_number: number
-  timestamp: string
-  to?: { hash?: string } | null
+interface EsInternal extends EsTx {
+  traceId?: string
 }
-interface BsTokenTransfer {
-  transaction_hash: string
-  log_index: number
-  block_number: number
-  timestamp: string
-  to?: { hash?: string } | null
-  token?: { address_hash?: string; address?: string } | null
-  total?: { value?: string; decimals?: string } | null
+interface EsTokenTx extends EsTx {
+  contractAddress: string
+  tokenDecimal: string
+}
+interface RpcReceipt {
+  status: string
+  logs: { address: string; topics: string[]; data: string; logIndex: string }[]
+}
+
+/** One Etherscan-style account list. "No transactions found" is an empty list, not an error. */
+async function esList<T>(action: string, address: string, extra = ''): Promise<T[]> {
+  const j = await getJson<{ status: string; message: string; result: unknown }>(
+    `${ETH_EXPLORER()}?module=account&action=${action}&address=${address}&sort=desc&page=1&offset=100${extra}`
+  )
+  if (!Array.isArray(j.result)) throw new Error(`ETH explorer ${action}: ${String(j.result ?? j.message).slice(0, 80)}`)
+  return j.result as T[]
 }
 
 export async function scanEthereum(address: string, since: Date): Promise<ScanResult> {
   const head = parseInt(await rpc<string>(ETH_RPC(), 'eth_blockNumber', []), 16)
-  const deep = (block: number) => head - block + 1 >= ETH_CONFIRMATIONS
-  const [txs, internals, transfers] = await Promise.all([
-    getJson<{ items: BsTx[] }>(`${BLOCKSCOUT}/addresses/${address}/transactions?filter=to`),
-    getJson<{ items: BsInternal[] }>(`${BLOCKSCOUT}/addresses/${address}/internal-transactions?filter=to`),
-    getJson<{ items: BsTokenTransfer[] }>(
-      `${BLOCKSCOUT}/addresses/${address}/token-transfers?type=ERC-20&filter=to&token=${USDT_ETH}`
-    ),
+  const deep = (block: string) => head - Number(block) + 1 >= ETH_CONFIRMATIONS
+  const fresh = (t: EsTx) => new Date(Number(t.timeStamp) * 1000) >= since && same(t.to, address) && deep(t.blockNumber)
+  const [txs, transfers] = await Promise.all([
+    esList<EsTx>('txlist', address),
+    esList<EsTokenTx>('tokentx', address, `&contractaddress=${USDT_ETH}`),
   ])
+  // ETH sent by a contract (some exchanges, smart wallets) shows up only in the
+  // internal list. Optional: if that list fails, plain transfers and USDT are
+  // still scanned, and staff can confirm a contract-sent payment with Mark Paid.
+  let internals: EsInternal[] = []
+  try {
+    internals = await esList<EsInternal>('txlistinternal', address)
+  } catch (err) {
+    console.warn('[crypto] ETH internal transactions unavailable, skipped this run:', err instanceof Error ? err.message : err)
+  }
+
   const incoming: Incoming[] = []
-  for (const t of txs.items ?? []) {
-    const at = new Date(t.timestamp)
-    if (at < since || t.status !== 'ok' || !same(t.to?.hash, address)) continue
-    if ((t.confirmations ?? 0) < ETH_CONFIRMATIONS || BigInt(t.value || '0') <= BigInt(0)) continue
-    incoming.push({ chain: 'eth', asset: 'ETH', txHash: t.hash, units: BigInt(t.value), at })
+  for (const t of txs) {
+    if (!fresh(t) || t.isError !== '0' || t.txreceipt_status === '0' || BigInt(t.value || '0') <= BigInt(0)) continue
+    incoming.push({ chain: 'eth', asset: 'ETH', txHash: t.hash, units: BigInt(t.value), at: new Date(Number(t.timeStamp) * 1000) })
   }
-  // ETH sent by a contract (some exchanges, smart wallets) shows up only here.
-  for (const t of internals.items ?? []) {
-    const at = new Date(t.timestamp)
-    if (at < since || !t.success || !same(t.to?.hash, address) || !deep(t.block_number)) continue
-    if (BigInt(t.value || '0') <= BigInt(0)) continue
-    incoming.push({ chain: 'eth', asset: 'ETH', txHash: `${t.transaction_hash}:i${t.index}`, units: BigInt(t.value), at })
+  for (const t of internals) {
+    if (!fresh(t) || t.isError !== '0' || BigInt(t.value || '0') <= BigInt(0)) continue
+    incoming.push({ chain: 'eth', asset: 'ETH', txHash: `${t.hash}:i${t.traceId ?? '0'}`, units: BigInt(t.value), at: new Date(Number(t.timeStamp) * 1000) })
   }
-  for (const t of transfers.items ?? []) {
-    const at = new Date(t.timestamp)
-    const token = t.token?.address_hash ?? t.token?.address
-    if (at < since || !same(t.to?.hash, address) || !same(token, USDT_ETH) || !deep(t.block_number)) continue
-    if (t.total?.decimals !== '6' || !t.total?.value) continue
-    incoming.push({ chain: 'eth', asset: 'USDT', txHash: `${t.transaction_hash}:${t.log_index}`, units: BigInt(t.total.value), at })
+  // The explorer gives no log index, and the payment key is "<tx>:<logIndex>",
+  // so read the receipt for the exact Transfer log(s) into this wallet.
+  const topicTo = '0x' + address.slice(2).toLowerCase().padStart(64, '0')
+  const seen = new Set<string>()
+  for (const t of transfers) {
+    if (!fresh(t) || !same(t.contractAddress, USDT_ETH) || t.tokenDecimal !== '6' || seen.has(t.hash)) continue
+    seen.add(t.hash)
+    const receipt = await rpc<RpcReceipt | null>(ETH_RPC(), 'eth_getTransactionReceipt', [t.hash])
+    if (!receipt || receipt.status !== '0x1') continue
+    for (const l of receipt.logs) {
+      if (!same(l.address, USDT_ETH) || l.topics[0] !== TRANSFER_TOPIC || l.topics[2]?.toLowerCase() !== topicTo) continue
+      incoming.push({
+        chain: 'eth',
+        asset: 'USDT',
+        txHash: `${t.hash}:${parseInt(l.logIndex, 16)}`,
+        units: BigInt(l.data),
+        at: new Date(Number(t.timeStamp) * 1000),
+      })
+    }
   }
   return { incoming, cursor: null }
 }
