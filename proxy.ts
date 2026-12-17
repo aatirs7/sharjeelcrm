@@ -24,6 +24,7 @@ export async function proxy(request: NextRequest) {
     pathname === '/manifest.webmanifest' ||
     pathname.startsWith('/api/') ||
     pathname.startsWith('/ref/') ||
+    pathname.startsWith('/designs/') ||
     /\.(png|ico|svg|jpg|jpeg|webmanifest|txt|xml)$/.test(pathname)
   ) {
     return NextResponse.next()

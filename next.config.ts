@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Design choices we send the client open on this site's own address.
+  async rewrites() {
+    return [{ source: "/designs/:path*", destination: "https://elysiumbuilds.dev/designs/:path*" }];
+  },
   experimental: {
     // Agreement files (up to 3 MB) are uploaded through a server action.
     serverActions: { bodySizeLimit: "4mb" },
