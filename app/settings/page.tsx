@@ -7,7 +7,8 @@ import { PageHeader, SectionLabel } from '@/components/page-header'
 import { OpsSettingsForm } from '@/components/settings/ops-settings-form'
 import { AiUsage } from '@/components/settings/ai-usage'
 import { getT } from '@/lib/i18n/server'
-import { RewardsForm, RepeatForm, BotAvatarForm, CryptoWalletsForm, CardLinksForm } from '@/components/settings/settings-forms'
+import { blitzEnabled } from '@/lib/blitz'
+import { RewardsForm, RepeatForm, BotAvatarForm, CryptoWalletsForm, CardLinksForm, BlitzLinkForm } from '@/components/settings/settings-forms'
 
 export const dynamic = 'force-dynamic'
 
@@ -92,6 +93,15 @@ export default async function SettingsPage() {
               >
                 {square?.ok ? t('connected') : t('not connected')}
               </span>
+            </div>
+            <div className="space-y-3 border-t border-border/60 pt-4">
+              <div>
+                <div className="font-medium">{t('Blitz payment link')}</div>
+                <div className="text-muted-foreground">
+                  {t('Make a one-off Blitz card link for any amount, like the rest a buyer still owes. Send it to the buyer; it is not tied to a ticket, so confirm the payment yourself.')}
+                </div>
+              </div>
+              <BlitzLinkForm enabled={blitzEnabled()} />
             </div>
             <div className="space-y-3 border-t border-border/60 pt-4">
               <div>
