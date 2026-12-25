@@ -26,7 +26,7 @@ export async function GET(
       .where(eq(coaches.id, coach.id))
   }
 
-  const dest = coach?.discordInviteLink || coach?.trackingLink || 'https://discord.com'
+  const dest = coach?.discordInviteLink || coach?.trackingLink || 'https://discord.gg/rayvQYbUmY' // the shop's own server
   const res = NextResponse.redirect(dest)
   if (coach?.promoCode) {
     res.cookies.set('ref', coach.promoCode, { maxAge: 60 * 60 * 24 * 30, path: '/' })
