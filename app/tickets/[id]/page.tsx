@@ -143,6 +143,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 lead.sourceCoach ? (
                   <span>
                     {lead.sourceCoach.name}
+                    {lead.referralSource === 'link' ? (
+                      <span className="ml-1 text-xs text-muted-foreground">{t('their link')}</span>
+                    ) : null}
                     {lead.promoCodeUsed ? (
                       <span className="ml-1 font-mono text-xs text-muted-foreground">
                         {lead.promoCodeUsed}

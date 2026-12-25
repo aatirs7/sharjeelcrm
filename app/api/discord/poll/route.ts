@@ -7,6 +7,7 @@ import { postAdminNotify } from '@/lib/discord-posts'
 import { closeIdleTickets } from '@/lib/ticket-cleanup'
 import { sweepBlitzCheckouts } from '@/lib/blitz-payments'
 import { postAwayIfClosed } from '@/lib/ops/away'
+import { recheckRecentTickets, retireDeletedInvites } from '@/lib/partners/links'
 import {
   listTicketChannels,
   findBuyer,
@@ -144,6 +145,15 @@ async function handle(req: Request): Promise<NextResponse> {
     console.error('[poll] idle ticket cleanup failed', err)
   }
 
+  // Partner links: tickets Discord had no answer for yet, and deleted invites.
+  let linkCredited = 0
+  try {
+    linkCredited = await recheckRecentTickets()
+    await retireDeletedInvites()
+  } catch (err) {
+    console.error('[poll] partner links check failed', err)
+  }
+
   // Backstop for Blitz card payments: confirm any open Blitz checkout that got
   // paid but whose buyer never came back through the return link.
   let blitzRecorded = 0
@@ -157,6 +167,7 @@ async function handle(req: Request): Promise<NextResponse> {
     ok: true,
     ranAt: new Date().toISOString(),
     ticketsClosed,
+    linkCredited,
     blitzRecorded,
     scanned: channels.length,
     newTickets: fresh.length,

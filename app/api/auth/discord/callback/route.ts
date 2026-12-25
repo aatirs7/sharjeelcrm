@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { reps, coaches } from '@/lib/db/schema'
+import { ensurePartnerInvite, handleTaken } from '@/lib/partners/links'
 import { PIN_COOKIE, PIN_MAX_AGE } from '@/lib/pin'
 import { mintSession } from '@/lib/session'
 import { COACH_JOIN_COOKIE } from '@/lib/coach-join-cookie'
@@ -17,12 +18,7 @@ async function uniqueCoachCode(name: string): Promise<string> {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'coach'
-  const existing = await db
-    .select({ id: coaches.id })
-    .from(coaches)
-    .where(eq(coaches.coachCode, base))
-    .limit(1)
-  return existing.length === 0 ? base : `${base}-${randomBytes(2).toString('hex')}`
+  return !(await handleTaken(base)) ? base : `${base}-${randomBytes(2).toString('hex')}`
 }
 
 export const dynamic = 'force-dynamic'
@@ -151,6 +147,7 @@ export async function GET(req: Request): Promise<Response> {
               status: 'active',
             })
             .returning({ id: coaches.id })
+          await ensurePartnerInvite(created.id).catch(() => null)
           await notifyOutreach({ name, discord: me.username, promoCode })
           token2 = mintSession('coach', created.id)
           dest = '/coach'

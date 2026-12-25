@@ -2,6 +2,10 @@
 export const RU_PARTNERS: Record<string, string> = {
   'en-US': 'ru-RU',
   rewards: 'награды',
+  'Partner link': 'Ссылка партнёра',
+  '{n} link clicks': 'переходов по ссылке: {n}',
+  'their link': 'по ссылке',
+  'Your partner link ends in this handle': 'Ссылка партнёра заканчивается этим ником',
   payments: 'выплаты',
   resources: 'материалы',
   'Partner Hub': 'Партнёр-хаб',
@@ -154,7 +158,6 @@ export const RU_PARTNERS: Record<string, string> = {
   'Writing…': 'Пишу…',
   'Draft with AI': 'Написать с ИИ',
   'Copied. Paste it into Discord or Instagram.': 'Скопировано. Вставьте в Discord или Instagram.',
-  Copy: 'Копировать',
   'Content reminder': 'Напоминание о контенте',
   'Check in (gone quiet)': 'Узнать, как дела (пропал)',
   'Payment update': 'О выплате',

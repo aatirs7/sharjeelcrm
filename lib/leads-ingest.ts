@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import { db } from './db'
 import { leads, coaches, leadSource } from './db/schema'
+import { creditFromLink } from './partners/links'
 
 export interface TicketLeadInput {
   discordUsername: string
@@ -58,6 +59,7 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
   // Resolve the code to a coach (valid promo code wins).
   let sourceCoachId: string | null = null
   let promoCodeUsed: string | null = null
+  let referralSource: string | null = null
   if (referralCode) {
     const coach = await db.query.coaches.findFirst({
       where: and(sql`lower(${coaches.promoCode}) = lower(${referralCode.trim()})`, isNotNull(coaches.promoCode)),
@@ -66,6 +68,7 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
       source = 'affiliate'
       sourceCoachId = coach.id
       promoCodeUsed = coach.promoCode
+      referralSource = 'promo'
     }
   }
 
@@ -78,6 +81,7 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
     referralCode,
     sourceCoachId,
     promoCodeUsed,
+    referralSource,
     routeCategory: input.routeCategory?.trim() || null,
     interest: input.interest?.trim() || null,
     ticketType: input.ticketType ?? null,
@@ -91,7 +95,9 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
     if (existing) {
       // Attribution is sticky — an existing coach link is never clobbered by a
       // re-poll, but a newly-matched code fills a previously-null link.
-      const coachId = existing.sourceCoachId ?? values.sourceCoachId
+      // A code beats a link: it replaces a partner that came from the buyer's invite.
+      const codeWins = existing.referralSource === 'link' && !!values.sourceCoachId
+      const coachId = codeWins ? values.sourceCoachId : (existing.sourceCoachId ?? values.sourceCoachId)
       await db
         .update(leads)
         .set({
@@ -101,14 +107,15 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
           referralCode: values.referralCode ?? existing.referralCode,
           sourceCoachId: coachId,
           promoCodeUsed: existing.promoCodeUsed ?? values.promoCodeUsed,
+          referralSource: codeWins ? 'promo' : (existing.referralSource ?? values.referralSource),
           routeCategory: existing.routeCategory ?? values.routeCategory,
           interest: values.interest ?? existing.interest,
-          source: values.source,
+          source: existing.referralSource === 'link' ? existing.source : values.source,
           ticketType: existing.ticketType ?? values.ticketType, // don't clobber a staff tag
           email: existing.email ?? values.email, // don't clobber a set email
         })
         .where(eq(leads.id, existing.id))
-      return { leadId: existing.id, created: false, sourceCoachId: coachId }
+      return { leadId: existing.id, created: false, sourceCoachId: coachId ?? (await creditFromLink(existing.id)) }
     }
   }
 
@@ -116,5 +123,6 @@ export async function ingestTicketLead(input: TicketLeadInput): Promise<IngestRe
     .insert(leads)
     .values(input.dealNumber ? { ...values, dealNumber: input.dealNumber } : values)
     .returning({ id: leads.id })
-  return { leadId: lead.id, created: true, sourceCoachId: values.sourceCoachId }
+  // No code: see whose link the buyer joined with.
+  return { leadId: lead.id, created: true, sourceCoachId: values.sourceCoachId ?? (await creditFromLink(lead.id)) }
 }

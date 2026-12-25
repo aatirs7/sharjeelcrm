@@ -108,6 +108,7 @@ export function CoachFormDialog({
             <div className="space-y-1.5">
               <Label htmlFor="co-handle">{t('Handle')}</Label>
               <Input id="co-handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="ishhy-printss" />
+              <p className="text-xs text-muted-foreground">{t('Your partner link ends in this handle')}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

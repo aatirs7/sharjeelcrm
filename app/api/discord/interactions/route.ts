@@ -18,6 +18,7 @@ import { createSquarePaymentLink, squareConfigured } from '@/lib/square'
 import { blitzEnabled, createBlitzCheckout } from '@/lib/blitz'
 import { crmBaseUrl } from '@/lib/app-url'
 import { postAwayIfClosed } from '@/lib/ops/away'
+import { referredByLine } from '@/lib/partners/links'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -110,7 +111,7 @@ async function resolvePromoFromTicket<
     if (!coach?.promoCode) return lead
     await db
       .update(leads)
-      .set({ referralCode: matched, promoCodeUsed: coach.promoCode, sourceCoachId: coach.id, source: 'affiliate' })
+      .set({ referralCode: matched, promoCodeUsed: coach.promoCode, sourceCoachId: coach.id, referralSource: 'promo', source: 'affiliate' })
       .where(eq(leads.id, lead.id))
     lead.promoCodeUsed = coach.promoCode
     return lead
@@ -327,6 +328,7 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
           `Deal: DEAL-${dealNumber}`,
           `Type: ${cfg.label}`,
           `Customer: ${user.username ?? user.id}`,
+          await referredByLine(ingested.leadId),
           `Channel: <#${channelId}> (ticket-${dealNumber})`,
           `[Open in Discord](${link}) · [Open in CRM](${crmBaseUrl()}/tickets/${ingested.leadId})`,
         ],
@@ -740,7 +742,7 @@ async function applyPromoFromModal(interaction: any): Promise<NextResponse> {
   // Only the first code wins, even if two submissions race.
   const [applied] = await db
     .update(leads)
-    .set({ referralCode: coach.promoCode, promoCodeUsed: coach.promoCode, sourceCoachId: coach.id, source: 'affiliate' })
+    .set({ referralCode: coach.promoCode, promoCodeUsed: coach.promoCode, sourceCoachId: coach.id, referralSource: 'promo', source: 'affiliate' })
     .where(and(eq(leads.id, lead.id), sql`${leads.promoCodeUsed} is null`))
     .returning()
   if (!applied) return reply('A code is already applied to this ticket.')

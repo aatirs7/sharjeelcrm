@@ -1,3 +1,5 @@
+import { CopyLine } from '@/components/partners/copy-link'
+import { partnerLink } from '@/lib/partners/link-rules'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { desc, eq } from 'drizzle-orm'
@@ -68,6 +70,14 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
         meta={[t(statusLabel(status)), t(tierLabel(r.tier)), r.hasLogin ? t('Can log in') : t('No login yet'), ...(canPay ? [`${formatCents(r.commissionPerSaleCents)} ${t('per sale')}`] : [])].join(' · ')}
         action={<AccessButtons coachId={id} access={coach.status} />}
       />
+
+      {partnerLink(coach) && (
+        <div className="mx-auto max-w-xl space-y-3 rounded-xl border bg-card p-4">
+          <CopyLine label={t('Partner link')} value={partnerLink(coach)} copy={`https://${partnerLink(coach)}`} />
+          <CopyLine label={t('Promo code')} value={coach.promoCode} />
+          <p className="text-xs text-muted-foreground">{t('{n} link clicks', { n: coach.referralClicks })}</p>
+        </div>
+      )}
 
       {attention.length > 0 && (
         <div className="mx-auto max-w-3xl space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">

@@ -10,6 +10,7 @@ import {
   date,
   uuid,
   jsonb,
+  index,
   uniqueIndex,
   unique,
 } from 'drizzle-orm/pg-core'
@@ -212,6 +213,34 @@ export const coaches = pgTable('coaches', {
 })
 
 // ---------------------------------------------------------------------------
+// partner_invites: Discord invites that belong to one partner. Whoever joins
+// with one of these codes was sent by that partner. A partner can have several.
+// ---------------------------------------------------------------------------
+
+export const partnerInvites = pgTable('partner_invites', {
+  code: text('code').primaryKey(),
+  coachId: uuid('coach_id')
+    .notNull()
+    .references(() => coaches.id),
+  active: boolean('active').notNull().default(true), // false once Discord no longer has it
+  // True for the invite the bot made for this partner's link. Older invites,
+  // made by hand, still count but are never handed out (they also give a role).
+  forLink: boolean('for_link').notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [index('partner_invites_coach_idx').on(t.coachId)])
+
+// One row per visit to a partner's link. No IP or other personal data.
+export const referralClicks = pgTable('referral_clicks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  coachId: uuid('coach_id')
+    .notNull()
+    .references(() => coaches.id),
+  country: text('country'), // two letters, from the hosting edge
+  referrer: text('referrer'), // host name only
+  createdAt: createdAt(),
+}, (t) => [index('referral_clicks_coach_idx').on(t.coachId, t.createdAt)])
+
+// ---------------------------------------------------------------------------
 // customers — one row per buyer, keyed by discord username. Rollups persisted.
 // ---------------------------------------------------------------------------
 
@@ -259,6 +288,14 @@ export const leads = pgTable('leads', {
   // Resolved attribution (set at ingest when the code matches a coach's promo code).
   sourceCoachId: uuid('source_coach_id').references(() => coaches.id),
   promoCodeUsed: text('promo_code_used'), // the matched promo code, snapshot
+  // How the coach above was found: 'link' (the partner invite the buyer joined
+  // with) or 'promo'. A link never sets promoCodeUsed, because that is what
+  // gives the buyer the promo discount.
+  referralSource: text('referral_source'),
+  // The partner invite the buyer joined with, and when it was looked up (null
+  // = not looked up yet, so the hourly poll or the sale tries again).
+  referralInvite: text('referral_invite'),
+  referralCheckedAt: timestamp('referral_checked_at', { withTimezone: true }),
   interest: text('interest'),
   budgetCents: integer('budget_cents'),
   productId: uuid('product_id').references(() => products.id), // selected in the ticket menu

@@ -13,6 +13,8 @@ import { fmtDate as formatDate } from '@/lib/dates'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { RequestPayoutButton } from '@/components/payouts/payout-request'
 import { PageHeader, SectionLabel } from '@/components/page-header'
+import { CopyLine } from '@/components/partners/copy-link'
+import { partnerLink } from '@/lib/partners/link-rules'
 import { PartnerPortal } from '@/components/partners/portal'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -39,6 +41,7 @@ export default async function CoachDashboard() {
   }
 
   const coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId!) })
+  const myLink = coach ? partnerLink(coach) : null
   if (!coach) redirect('/login')
 
   const [myLeads, myOrders, ledger, payoutHistory, content, myRequests, achievements] = await Promise.all([
@@ -106,6 +109,23 @@ export default async function CoachDashboard() {
         title={coach.name}
         meta={`${titleCase(coach.tier)} tier${coach.promoCode ? ` · ${coach.promoCode}` : ''}`}
       />
+
+      <div className="space-y-3">
+        <SectionLabel>your links</SectionLabel>
+        <Card>
+          <CardContent className="space-y-2 py-5 text-sm">
+            <CopyLine label="Your link" value={myLink} copy={myLink ? `https://${myLink}` : undefined} />
+            <CopyLine label="Promo code" value={coach.promoCode} />
+            <p className="text-xs text-muted-foreground">
+              Share your link. Anyone who joins Discord through it and buys is counted for you, and they don&apos;t have to type a code.
+            </p>
+            <div className="flex flex-wrap justify-between gap-2">
+              <span className="text-muted-foreground">Link clicks</span>
+              <span className="font-mono">{coach.referralClicks}</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="space-y-3">
         <SectionLabel>your numbers</SectionLabel>
@@ -204,32 +224,6 @@ export default async function CoachDashboard() {
             )
           })}
         </div>
-      </div>
-
-      <div className="space-y-3">
-        <SectionLabel>your links</SectionLabel>
-        <Card>
-          <CardContent className="space-y-2 py-5 text-sm">
-            <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-muted-foreground">Promo code</span>
-              <span className="font-mono">{coach.promoCode ?? '—'}</span>
-            </div>
-            <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-muted-foreground">Referral link</span>
-              <span className="max-w-[70%] truncate font-mono text-xs">
-                {coach.promoCode ? `shahmircrm.vercel.app/ref/${coach.promoCode}` : '—'}
-              </span>
-            </div>
-            <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-muted-foreground">Link clicks</span>
-              <span className="font-mono">{coach.referralClicks}</span>
-            </div>
-            <div className="flex flex-wrap justify-between gap-2">
-              <span className="text-muted-foreground">Discord invite</span>
-              <span className="max-w-[70%] truncate font-mono text-xs">{coach.discordInviteLink ?? '—'}</span>
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
       {content.length > 0 && (

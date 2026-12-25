@@ -13,6 +13,9 @@ export interface AppSettings {
   // Repeat-customer commission: 'first_only' pays the coach on the customer's
   // first completed purchase only; 'every_purchase' pays on every one.
   repeatCommission: 'first_only' | 'every_purchase'
+  // Partner links: people who joined Discord from `since` on count for the
+  // partner whose link they used, for `windowDays` after joining.
+  partnerLinks: { since: string; windowDays: number }
   // Per-role capability revokes (§40). Owner is never revoked.
   roleOverrides: RoleOverrides
   // Wallets the bot posts when a buyer picks "Crypto" in their ticket. With
@@ -81,6 +84,7 @@ export interface CryptoAddress {
 export const DEFAULT_SETTINGS: AppSettings = {
   leaderboardRewards: { first: 0, second: 0, third: 0 },
   repeatCommission: 'first_only',
+  partnerLinks: { since: '2026-12-25T17:00:00Z', windowDays: 60 },
   roleOverrides: { admin: [], manager: [] },
   cryptoAddresses: [],
   cardPaymentLinks: [],
@@ -119,6 +123,7 @@ export async function getSettings(): Promise<AppSettings> {
     repeatCommission:
       (map.get('repeatCommission') as AppSettings['repeatCommission']) ??
       DEFAULT_SETTINGS.repeatCommission,
+    partnerLinks: { ...DEFAULT_SETTINGS.partnerLinks, ...((map.get('partnerLinks') as Partial<AppSettings['partnerLinks']>) ?? {}) },
     roleOverrides:
       (map.get('roleOverrides') as AppSettings['roleOverrides']) ?? DEFAULT_SETTINGS.roleOverrides,
     cryptoAddresses:

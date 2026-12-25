@@ -8,6 +8,7 @@ import { logAudit } from './audit'
 import { postAdminNotify } from './discord-posts'
 import { crmBaseUrl } from './app-url'
 import { getUserAvatarUrl } from './discord'
+import { creditFromLink } from './partners/links'
 
 type PaymentMethodValue = (typeof paymentMethodEnum.enumValues)[number]
 
@@ -97,6 +98,12 @@ export async function recordOrderForLead(
     const byCode = await db.query.coaches.findFirst({ where: sql`lower(${coaches.promoCode}) = lower(${code})` })
     if (byCode) coachId = byCode.id
   }
+  // Last chance to find the partner whose link this buyer joined with.
+  let viaLink = lead.referralSource === 'link' && coachId === lead.sourceCoachId
+  if (!coachId) {
+    coachId = await creditFromLink(lead.id)
+    viaLink = !!coachId
+  }
   let coach: typeof coaches.$inferSelect | undefined
   if (coachId) {
     coach = await db.query.coaches.findFirst({ where: eq(coaches.id, coachId) })
@@ -120,7 +127,8 @@ export async function recordOrderForLead(
       leadId,
       customerId: customer.id,
       sourceCoachId: coachId,
-      promoCodeUsed: coach?.promoCode ?? lead.promoCodeUsed ?? null,
+      // The code that earned the credit. A sale through a link had no code.
+      promoCodeUsed: viaLink ? null : (coach?.promoCode ?? lead.promoCodeUsed ?? null),
       package: input.packageName.trim(),
       priceCents,
       supplierPayoutCents: money.supplierPayoutCents,

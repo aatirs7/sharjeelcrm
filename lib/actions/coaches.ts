@@ -10,6 +10,7 @@ import { recomputeCoachRollups } from '../automations'
 import { hashLoginCode } from '../session'
 import { logAudit } from '../audit'
 import { titleCase } from '../labels'
+import { ensurePartnerInvite, handleTaken } from '../partners/links'
 
 type Tier = (typeof coachTier.enumValues)[number]
 type Status = (typeof coachStatus.enumValues)[number]
@@ -44,14 +45,23 @@ function slugify(name: string): string {
   )
 }
 
+/** A handle becomes part of the partner's link: lowercase, no spaces, nobody else's. */
+async function cleanHandle(raw: string, exceptId?: string): Promise<string> {
+  const h = raw.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|[-._]+$/g, '').slice(0, 40)
+  if (!h || (await handleTaken(h, exceptId))) throw new Error('That handle is already used')
+  return h
+}
+
 export async function createCoach(input: CoachInput): Promise<string> {
   await requireCapability('coaches')
   const rate = percentToRate(input.commissionRatePercent)
+  let handle = input.coachCode?.trim() ? await cleanHandle(input.coachCode) : slugify(input.name)
+  if (await handleTaken(handle)) handle = `${handle}-${randomBytes(2).toString('hex')}`
   const [row] = await db
     .insert(coaches)
     .values({
       name: input.name.trim(),
-      coachCode: input.coachCode?.trim() || slugify(input.name),
+      coachCode: handle,
       promoCode: input.promoCode?.trim() || null,
       discordUsername: input.discordUsername?.trim() || null,
       commissionRate: rate ?? '0.10',
@@ -64,6 +74,7 @@ export async function createCoach(input: CoachInput): Promise<string> {
       notes: input.notes?.trim() || null,
     })
     .returning()
+  await ensurePartnerInvite(row.id).catch(() => null) // otherwise made on the first visit to their link
   revalidatePath('/coaches')
   return row.id
 }
@@ -72,7 +83,7 @@ export async function updateCoach(id: string, input: Partial<CoachInput>): Promi
   await requireCapability('coaches')
   const patch: Partial<typeof coaches.$inferInsert> = {}
   if (input.name !== undefined) patch.name = input.name.trim()
-  if (input.coachCode !== undefined) patch.coachCode = input.coachCode?.trim() || null
+  if (input.coachCode !== undefined) patch.coachCode = input.coachCode?.trim() ? await cleanHandle(input.coachCode, id) : null
   if (input.promoCode !== undefined) patch.promoCode = input.promoCode?.trim() || null
   if (input.discordUsername !== undefined) patch.discordUsername = input.discordUsername?.trim() || null
   if (input.tier !== undefined && input.tier) patch.tier = input.tier

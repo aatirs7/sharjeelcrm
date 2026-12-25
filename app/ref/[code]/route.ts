@@ -1,35 +1,34 @@
-import { NextResponse } from 'next/server'
-import { eq, sql } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { coaches } from '@/lib/db/schema'
+import { NextResponse, after } from 'next/server'
+import { coachForSlug, ensurePartnerInvite, recordClick, MAIN_INVITE } from '@/lib/partners/links'
+import { isPreviewBot, referrerHost } from '@/lib/partners/link-rules'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Trackable referral link (spec §10, method 1): /ref/<CODE> counts the click on
- * the coach, drops a `ref` cookie, and forwards to the coach's Discord invite.
- * Final sale attribution still happens via the promo code in the ticket.
+ * A partner's link. shahaccs.com/r/<handle> lands here, the visit is counted,
+ * and the visitor goes on to that partner's own Discord invite, which is how
+ * their sale is credited later (lib/partners/links.ts). Promo codes work as a
+ * handle too, so links shared before keep working. It always ends in the shop's
+ * Discord, whatever goes wrong.
  */
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ code: string }> }
-): Promise<Response> {
-  const { code } = await params
-  const coach = await db.query.coaches.findFirst({
-    where: eq(coaches.promoCode, decodeURIComponent(code).toUpperCase()),
-  })
-
-  if (coach) {
-    await db
-      .update(coaches)
-      .set({ referralClicks: sql`${coaches.referralClicks} + 1` })
-      .where(eq(coaches.id, coach.id))
+export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }): Promise<Response> {
+  let dest = MAIN_INVITE
+  try {
+    const { code } = await params
+    const coach = await coachForSlug(decodeURIComponent(code))
+    if (coach && coach.status === 'active') {
+      const agent = req.headers.get('user-agent')
+      if (!isPreviewBot(agent)) {
+        const country = req.headers.get('x-vercel-ip-country')
+        const from = referrerHost(req.headers.get('referer'))
+        after(() => recordClick(coach.id, country, from).catch((e) => console.error('[links] click not counted', e)))
+      }
+      dest = (await ensurePartnerInvite(coach.id)) ?? MAIN_INVITE
+    }
+  } catch (e) {
+    console.error('[links] link failed, using the main invite', e)
   }
-
-  const dest = coach?.discordInviteLink || coach?.trackingLink || 'https://discord.com'
-  const res = NextResponse.redirect(dest)
-  if (coach?.promoCode) {
-    res.cookies.set('ref', coach.promoCode, { maxAge: 60 * 60 * 24 * 30, path: '/' })
-  }
+  const res = NextResponse.redirect(dest, 302)
+  res.headers.set('Cache-Control', 'no-store')
   return res
 }

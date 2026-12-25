@@ -143,7 +143,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/logo.png" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-foreground/10" />
           <span className="flex items-baseline gap-2">
-            <span className="font-heading text-lg font-semibold tracking-tight xl:hidden min-[1760px]:inline">ShahACCS CRM</span>
+            <span className="font-heading text-lg font-semibold tracking-tight max-sm:hidden xl:hidden min-[1760px]:inline">ShahACCS CRM</span>
           </span>
         </Link>
           <nav className="ml-auto hidden items-center gap-0.5 whitespace-nowrap xl:flex" aria-label="Main">{left}</nav>
