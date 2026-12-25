@@ -134,7 +134,7 @@ export function AppNav({ role = "owner", allowed }: { role?: Role; allowed?: Cap
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/70 backdrop-blur-xl">
-      <div className="mx-auto grid h-16 max-w-[84rem] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-5 2xl:max-w-[112rem]">
+      <div className="mx-auto grid h-16 max-w-[84rem] grid-cols-[auto_0px_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-5 2xl:max-w-[112rem]">
         {/* left: wordmark, then the first half of the links ending next to Ask */}
         <div className="flex min-w-0 items-center gap-4">
         {/* wordmark */}
