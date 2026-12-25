@@ -84,7 +84,7 @@ export interface CryptoAddress {
 export const DEFAULT_SETTINGS: AppSettings = {
   leaderboardRewards: { first: 0, second: 0, third: 0 },
   repeatCommission: 'first_only',
-  partnerLinks: { since: '2026-12-25T17:00:00Z', windowDays: 60 },
+  partnerLinks: { since: '2026-12-25T16:00:00Z', windowDays: 60 },
   roleOverrides: { admin: [], manager: [] },
   cryptoAddresses: [],
   cardPaymentLinks: [],
