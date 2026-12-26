@@ -32,7 +32,10 @@ export function verifyLavaSignature(raw: string, header: string | null, secret =
   return match ? { ok: true } : { ok: false, reason: 'signature mismatch' }
 }
 
-export async function handleLavaEvent(e: LavaEvent): Promise<HookResult> {
+/** From this delivery on (about two and a half hours in) a person is told instead. */
+const LAST_WAIT = 5
+
+export async function handleLavaEvent(e: LavaEvent, attempt = 1): Promise<HookResult> {
   const o = e.data?.object
   if (e.eventType === 'payment.success') {
     const lead = await leadOf(o?.id)
@@ -48,11 +51,16 @@ export async function handleLavaEvent(e: LavaEvent): Promise<HookResult> {
   const lead = await leadOf(paymentId)
   if (!lead || !paymentId) return 'ignored'
   const order = await db.query.orders.findFirst({ where: eq(orders.transactionId, paymentId), columns: { id: true } })
-  // The sale itself is not in yet: events can arrive in any order.
-  if (!order) return 'retry'
-
   const asked = `${o?.amount?.total ?? '?'} ${o?.amount?.currency ?? ''}`.trim()
   const where = [`Deal: DEAL-${lead.dealNumber}`, `[Open in CRM](${crmBaseUrl()}/tickets/${lead.id})`]
+  if (!order) {
+    // The sale may not be in yet: events can arrive in any order. It can also be a
+    // ticket marked paid by hand, or a second payment on it, so the ticket's own
+    // order is never touched on a guess.
+    if (attempt < LAST_WAIT) return 'retry'
+    await postAdminNotify(e.eventType === 'refund.success' ? '↩️ Lava refund without a matching order' : '⚠️ Lava chargeback without a matching order', [...where, `Amount: ${asked}`, `Lava payment ${paymentId}`, 'No order holds this payment, so nothing was changed. Check the ticket and set the order by hand.'], 0xef4444)
+    return 'done'
+  }
   if (e.eventType === 'refund.success' && o?.type !== 'FULL') {
     await postAdminNotify('↩️ Partial Lava refund', [...where, `Refunded: ${asked}`, 'The sale is still counted. Adjust it in the CRM if needed.'], 0xf59e0b)
     return 'done'

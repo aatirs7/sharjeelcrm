@@ -13,7 +13,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   }
   try {
     const event = JSON.parse(raw) as LavaEvent
-    const result = await handleLavaEvent(event)
+    const result = await handleLavaEvent(event, Number(req.headers.get('lava-delivery-attempt')) || 1)
     console.log('[lava webhook]', event.eventType, result)
     // Anything but a 2xx makes Lava deliver it again.
     return NextResponse.json({ result }, { status: result === 'retry' ? 503 : 200 })

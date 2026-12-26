@@ -204,7 +204,7 @@ types). Turbopack **dev** can mis-order CSS variants — verify responsive layou
 - Off until the `lava` setting is `{ on: true, promoCode, offers: [{ productId, offerId, title }] }`. Only map a Lava product whose own page names what the buyer gets. Never the consultation offer 830a98f1.
 - Before switching on: products and probe on production must answer $599 without a code and $589 with AA10.
 - Migration 0033_lava (`leads.lava_checkouts`). The branch prime/partner-links also has an 0033 and an idx 33: renumber it to 0034 and idx 34 when it goes out. Its `when` is later on purpose, so it still runs. No drizzle snapshot was written for 0033_lava.
-- Gaps: paid tickets update on the return page or the hourly poll (no webhook yet), and Lava refunds do not reach the CRM.
+- Webhook `/api/lava/webhook` (`lib/lava-webhook.ts`): payment.success checks the ticket at once, a full refund or a chargeback marks the order, a partial refund only alerts staff. Events for payments not stored on a ticket are ignored. When no order holds the payment, Lava is asked to resend until the fifth delivery, then staff get an alert. It answers 401 to everything until `LAVA_WEBHOOK_SECRET` (the whsec_ string, NOT SET yet) is on the project and redeployed. Shahmir creates the webhook in the Lava dashboard. Not yet seen: a real Lava delivery.
 
 ### 2026-12-12: ETH wallet scan working again
 
