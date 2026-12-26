@@ -8,6 +8,7 @@ import { postWeeklyLeaderboard, postDailyReport, postDueVouchRequests } from '@/
 import { postPartnerAttention } from '@/lib/partners/alert'
 import { closeIdleTickets } from '@/lib/ticket-cleanup'
 import { sweepBlitzCheckouts } from '@/lib/blitz-payments'
+import { sweepLavaCheckouts } from '@/lib/lava-payments'
 import { scanFraud } from '@/lib/fraud'
 import { assignAchievements } from '@/lib/achievements'
 import { syncStripeOrders } from '@/lib/stripe-sync'
@@ -78,6 +79,11 @@ async function handle(req: Request): Promise<NextResponse> {
     blitz = await sweepBlitzCheckouts(30, 200)
   } catch (err) {
     console.error('[daily-sweep] blitz sweep failed', err)
+  }
+  try {
+    await sweepLavaCheckouts(30, 200)
+  } catch (err) {
+    console.error('[daily-sweep] lava sweep failed', err)
   }
 
   // Send the delayed post-sale review + referral prompt for deals that have come

@@ -15,6 +15,7 @@ import { formatCents } from '@/lib/money'
 import { cardLinkFor, getSetting } from '@/lib/settings'
 import { effectivePrice, PROMO_DISCOUNT_CENTS } from '@/lib/pricing'
 import { createSquarePaymentLink, squareConfigured } from '@/lib/square'
+import { lavaCheckoutFor, lavaOfferFor } from '@/lib/lava-payments'
 import { blitzEnabled, createBlitzCheckout } from '@/lib/blitz'
 import { crmBaseUrl } from '@/lib/app-url'
 import { postAwayIfClosed } from '@/lib/ops/away'
@@ -244,6 +245,23 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
     return applyPromoFromModal(interaction)
   }
 
+  // Lava needs the buyer's email. It is kept on the ticket, then the card
+  // button's own path runs as if it was tapped again.
+  if (interaction.type === MODAL_SUBMIT && String(interaction.data?.custom_id ?? '').startsWith('lava:submit:')) {
+    const channelId = String(interaction.data.custom_id).split(':')[2]
+    const email = String(interaction.data?.components?.[0]?.components?.[0]?.value ?? '').trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      return NextResponse.json({ type: 4, data: { content: 'That email does not look right. Tap the card button and try once more.', flags: EPHEMERAL } })
+    }
+    const buyer = (interaction.member?.user ?? interaction.user)?.id
+    const lead = await db.query.leads.findFirst({ where: eq(leads.discordChannelId, channelId), columns: { id: true, discordUserId: true } })
+    if (!lead || (lead.discordUserId && lead.discordUserId !== buyer && !isStaff(interaction))) {
+      return NextResponse.json({ type: 4, data: { content: 'Only the ticket owner can do this.', flags: EPHEMERAL } })
+    }
+    await db.update(leads).set({ email }).where(eq(leads.id, lead.id))
+    return handleInteraction({ ...interaction, type: MESSAGE_COMPONENT, data: { custom_id: `pay:card:${channelId}` } })
+  }
+
   if (interaction.type === MESSAGE_COMPONENT) {
     const customId: string = interaction.data?.custom_id ?? ''
 
@@ -262,6 +280,17 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
               ],
             },
           ],
+        },
+      })
+    }
+
+    if (customId.startsWith('lava:email:')) {
+      return NextResponse.json({
+        type: MODAL,
+        data: {
+          custom_id: `lava:submit:${customId.split(':')[2]}`,
+          title: 'Your email',
+          components: [{ type: 1, components: [{ type: 4, custom_id: 'email', label: 'Email for your receipt', style: 1, min_length: 6, max_length: 120, required: true, placeholder: 'you@example.com' }] }],
         },
       })
     }
@@ -418,9 +447,27 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
           lead.ticketLink ?? (guildId ? `https://discord.com/channels/${guildId}/${channelId}` : undefined)
         let url: string | null = null
         let automatic = false
-        const useBlitz = blitzEnabled()
-        const processor = useBlitz ? 'Blitz' : 'Square'
-        if (useBlitz && price >= 100) {
+        const lavaOffer = await lavaOfferFor(product.id)
+        if (lavaOffer && !lead.email) {
+          return NextResponse.json({
+            type: 4,
+            data: {
+              content: 'One quick thing: which email should the receipt go to?',
+              flags: EPHEMERAL,
+              components: [{ type: 1, components: [{ type: 2, style: 1, label: 'Enter my email', emoji: { name: '✉️' }, custom_id: `lava:email:${channelId}` }] }],
+            },
+          })
+        }
+        const useBlitz = !lavaOffer && blitzEnabled()
+        const processor = lavaOffer ? 'Lava' : useBlitz ? 'Blitz' : 'Square'
+        if (lavaOffer) {
+          try {
+            url = await lavaCheckoutFor({ leadId: lead.id, email: lead.email!, offer: lavaOffer, priceCents: price, discounted: price !== product.priceCents })
+            automatic = true
+          } catch (e) {
+            await postAdminNotify('⚠️ Lava checkout failed', [dealLine, customerLine, productLine, `Error: ${e instanceof Error ? e.message : 'unknown'}`], 0xf59e0b)
+          }
+        } else if (useBlitz && price >= 100) {
           // Blitz is the card processor: one checkout per ticket, stored on the
           // lead so only this order at this amount can mark the ticket paid.
           try {
@@ -460,7 +507,7 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
           }
         }
         // Saved links are Square links, so they are only a fallback while Square is the processor.
-        if (!url && !useBlitz) {
+        if (!url && !useBlitz && !lavaOffer) {
           const saved = await cardLinkFor(price)
           if (saved) url = saved.url
         }

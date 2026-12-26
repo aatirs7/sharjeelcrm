@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { products, leads, coaches } from '@/lib/db/schema'
 import { cardLinkFor, getSetting } from '@/lib/settings'
 import { createSquarePaymentLink, squareConfigured } from '@/lib/square'
+import { lavaCheckoutFor, lavaOfferFor } from '@/lib/lava-payments'
 import { blitzEnabled, createBlitzCheckout } from '@/lib/blitz'
 import { postAdminNotify } from '@/lib/discord-posts'
 import { formatCents } from '@/lib/money'
@@ -113,9 +114,17 @@ export async function POST(req: Request): Promise<NextResponse> {
   // amount is the fallback if Square errors.
   let url: string | null = null
   let automatic = false
-  const useBlitz = blitzEnabled()
-  const processor = useBlitz ? 'Blitz' : 'Square'
-  if (useBlitz && price >= 100) {
+  const lavaOffer = await lavaOfferFor(product.id)
+  const useBlitz = !lavaOffer && blitzEnabled()
+  const processor = lavaOffer ? 'Lava' : useBlitz ? 'Blitz' : 'Square'
+  if (lavaOffer) {
+    try {
+      url = await lavaCheckoutFor({ leadId: lead.id, email: cleanEmail, offer: lavaOffer, priceCents: price, discounted: !!promoCodeUsed, returnUrl })
+      automatic = true
+    } catch (e) {
+      console.error('[public checkout] lava checkout failed:', e)
+    }
+  } else if (useBlitz && price >= 100) {
     // The buyer returns to the storefront; the CRM confirms the payment with
     // Blitz's status check (webhook + hourly sweep), never from the redirect.
     try {
@@ -142,7 +151,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       console.error('[public checkout] square link failed:', e)
     }
   }
-  if (!url && !useBlitz) url = (await cardLinkFor(price))?.url ?? null
+  if (!url && !useBlitz && !lavaOffer) url = (await cardLinkFor(price))?.url ?? null
 
   const who = [`Deal: DEAL-${lead.dealNumber}`, `Customer: ${label}`, `Email: ${cleanEmail}`, `Product: ${product.name} (${formatCents(price)})`]
   if (!url) {

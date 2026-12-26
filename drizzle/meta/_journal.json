@@ -232,6 +232,13 @@
       "when": 1796519242871,
       "tag": "0032_commission_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798215290359,
+      "tag": "0033_lava",
+      "breakpoints": true
     }
   ]
 }

@@ -26,6 +26,9 @@ export interface AppSettings {
   // report fees to other apps, so the CRM uses this to estimate the balance
   // between balance checks. 0 means "not set" (balance shown before fees).
   blitzFeeBps: number
+  // Lava as card checkout (lib/lava-payments.ts). Off, or without an entry for a
+  // product, nothing changes for it. promoCode is the Lava code worth the promo discount.
+  lava: { on: boolean; promoCode: string | null; offers: LavaOffer[] }
   // Operations watcher (lib/ops/*): time limits, alerts and the AI's rules.
   ops: OpsSettings
   // The Claude API key for Operations, encrypted (lib/ops/secret.ts). Never
@@ -66,6 +69,13 @@ export interface OpsSettings {
   promoButton: boolean
 }
 
+/** The Lava product whose page describes exactly what this CRM product is. */
+export interface LavaOffer {
+  productId: string
+  offerId: string
+  title: string
+}
+
 export interface CardPaymentLink {
   amountCents: number
   url: string
@@ -85,6 +95,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cryptoAddresses: [],
   cardPaymentLinks: [],
   blitzFeeBps: 0,
+  lava: { on: false, promoCode: null, offers: [] },
   ops: {
     alertsEnabled: false,
     replyHours: 2,
@@ -126,6 +137,7 @@ export async function getSettings(): Promise<AppSettings> {
     cardPaymentLinks:
       (map.get('cardPaymentLinks') as AppSettings['cardPaymentLinks']) ?? DEFAULT_SETTINGS.cardPaymentLinks,
     blitzFeeBps: (map.get('blitzFeeBps') as AppSettings['blitzFeeBps']) ?? DEFAULT_SETTINGS.blitzFeeBps,
+    lava: (map.get('lava') as AppSettings['lava']) ?? DEFAULT_SETTINGS.lava,
     ops: { ...DEFAULT_SETTINGS.ops, ...((map.get('ops') as Partial<OpsSettings>) ?? {}) },
     // Never hand the stored key to callers that render settings.
     opsAnthropicKey: map.get('opsAnthropicKey') ? '(saved)' : null,

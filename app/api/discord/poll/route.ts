@@ -6,6 +6,7 @@ import { ingestTicketLead } from '@/lib/leads-ingest'
 import { postAdminNotify } from '@/lib/discord-posts'
 import { closeIdleTickets } from '@/lib/ticket-cleanup'
 import { sweepBlitzCheckouts } from '@/lib/blitz-payments'
+import { sweepLavaCheckouts } from '@/lib/lava-payments'
 import { postAwayIfClosed } from '@/lib/ops/away'
 import {
   listTicketChannels,
@@ -152,12 +153,19 @@ async function handle(req: Request): Promise<NextResponse> {
   } catch (err) {
     console.error('[poll] blitz sweep failed', err)
   }
+  let lavaRecorded = 0
+  try {
+    lavaRecorded = (await sweepLavaCheckouts()).recorded
+  } catch (err) {
+    console.error('[poll] lava sweep failed', err)
+  }
 
   return NextResponse.json({
     ok: true,
     ranAt: new Date().toISOString(),
     ticketsClosed,
     blitzRecorded,
+    lavaRecorded,
     scanned: channels.length,
     newTickets: fresh.length,
     leadsCreated: created,
