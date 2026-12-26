@@ -49,7 +49,7 @@ export interface LavaProduct {
 /** What is on sale at Lava, so an offer can be checked before it is used. */
 export async function listLavaProducts(): Promise<LavaProduct[]> {
   type Raw = { type: string; data: { id: string; title?: string; description?: string; type?: string; offers?: { id: string; name?: string; prices?: { amount: number; currency: string }[] }[] } }
-  const r = await lavaFetch<{ items?: Raw[] }>('/api/v2/products')
+  const r = await lavaFetch<{ items?: Raw[] }>('/api/v2/products?feedVisibility=ALL')
   return (r.items ?? [])
     .filter((i) => Array.isArray(i.data?.offers))
     .map(({ data: d }) => ({
