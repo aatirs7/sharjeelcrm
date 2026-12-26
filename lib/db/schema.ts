@@ -276,7 +276,7 @@ export const leads = pgTable('leads', {
   // can still pay an old link, so these are checked too. Newest last, max 5.
   blitzPriorCheckouts: jsonb('blitz_prior_checkouts').$type<{ id: string; amountCents: number }[]>().notNull().default([]),
   // Lava checkouts made for this ticket, oldest first (see lib/lava-payments.ts).
-  lavaCheckouts: jsonb('lava_checkouts').$type<{ id: string; url: string; amountCents: number; at: string }[]>().notNull().default([]),
+  lavaCheckouts: jsonb('lava_checkouts').$type<{ id: string; url: string; amountCents: number; at: string; told?: true }[]>().notNull().default([]),
   // When the away (out of hours) message was posted in this ticket. Set once, so a
   // re-run or a reopened channel never posts it twice.
   awayPostedAt: timestamp('away_posted_at', { withTimezone: true }),

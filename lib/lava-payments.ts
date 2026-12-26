@@ -3,6 +3,8 @@ import { crmBaseUrl } from './app-url'
 import { db } from './db'
 import { leads } from './db/schema'
 import { createLavaInvoice, getLavaPayment, lavaConfigured, LavaError, paidCents } from './lava'
+import { postAdminNotify } from './discord-posts'
+import { formatCents } from './money'
 import { getSetting, type LavaOffer } from './settings'
 import { alreadyRecorded, recordForLead, type RecordResult } from './square-payments'
 import type { SquarePayment } from './square'
@@ -12,7 +14,7 @@ import type { SquarePayment } from './square'
  * payment id we stored on the ticket, reported COMPLETED by Lava itself, in
  * dollars and for exactly the price we asked, counts as a sale.
  */
-export type LavaCheckout = { id: string; url: string; amountCents: number; at: string }
+export type LavaCheckout = { id: string; url: string; amountCents: number; at: string; /** Staff were told that this one was paid at another amount. */ told?: true }
 export type LavaConfirm = RecordResult | { kind: 'no_checkout' } | { kind: 'unpaid'; status: string } | { kind: 'amount_mismatch'; expected: number; got: number }
 
 const OPEN_STATUSES = ['new_lead', 'contacted', 'product_selected', 'waiting_payment', 'cancelled'] as const
@@ -50,7 +52,7 @@ export function judgeLava(p: Awaited<ReturnType<typeof getLavaPayment>>, amountC
 }
 
 export async function confirmLavaForLead(leadId: string): Promise<LavaConfirm> {
-  const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId), columns: { id: true, lavaCheckouts: true } })
+  const lead = await db.query.leads.findFirst({ where: eq(leads.id, leadId), columns: { id: true, dealNumber: true, lavaCheckouts: true } })
   if (!lead?.lavaCheckouts.length) return { kind: 'no_checkout' }
   const answers: LavaConfirm[] = []
   // Newest first. An older page can still be the one that was paid.
@@ -59,6 +61,12 @@ export async function confirmLavaForLead(leadId: string): Promise<LavaConfirm> {
     const said = judgeLava(await getLavaPayment(c.id), c.amountCents)
     if (said === 'paid') return recordForLead(lead.id, { id: c.id, status: 'COMPLETED', amount_money: { amount: c.amountCents, currency: 'USD' }, created_at: new Date().toISOString() } as SquarePayment)
     answers.push(said)
+    // Money came in and the ticket does not move by itself, so a person has to know. Once for each payment.
+    if (said.kind === 'amount_mismatch' && !c.told) {
+      const list = lead.lavaCheckouts.map((x) => (x.id === c.id ? { ...x, told: true as const } : x))
+      await db.update(leads).set({ lavaCheckouts: list }).where(eq(leads.id, lead.id))
+      await postAdminNotify('⚠️ Lava payment with another amount', [`Deal: DEAL-${lead.dealNumber}`, `[Open in CRM](${crmBaseUrl()}/tickets/${lead.id})`, `Asked ${formatCents(said.expected)}, paid ${formatCents(said.got)}`, 'The ticket was not marked paid. Check the payment in Lava, then mark it by hand.'], 0xf59e0b)
+    }
   }
   return answers.find((r) => r.kind === 'amount_mismatch') ?? answers[0]
 }

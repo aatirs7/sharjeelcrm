@@ -199,6 +199,13 @@ types). Turbopack **dev** can mis-order CSS variants — verify responsive layou
 
 ## 10. Session log
 
+### 2026-12-26: Lava card checkout, live but switched off
+- `lib/lava.ts`, `lib/lava-payments.ts`, `/api/lava/return/[leadId]`, `/api/lava/ops` (Bearer SQUARE_OPS_SECRET, modes products, probe, sweep). A ticket gets its own Lava page. It is marked paid only when Lava reports that payment id COMPLETED in dollars at exactly our price. Paid at another amount: staff are told once, the ticket stays.
+- Off until the `lava` setting is `{ on: true, promoCode, offers: [{ productId, offerId, title }] }`. Only map a Lava product whose own page names what the buyer gets. Never the consultation offer 830a98f1.
+- Before switching on: products and probe on production must answer $599 without a code and $589 with AA10.
+- Migration 0033_lava (`leads.lava_checkouts`). The branch prime/partner-links also has an 0033 and an idx 33: renumber it to 0034 and idx 34 when it goes out. Its `when` is later on purpose, so it still runs. No drizzle snapshot was written for 0033_lava.
+- Gaps: paid tickets update on the return page or the hourly poll (no webhook yet), and Lava refunds do not reach the CRM.
+
 ### 2026-12-12: ETH wallet scan working again
 
 Since 2026-11-24 every ETH scan failed: Blockscout's address endpoints answer 500 for the

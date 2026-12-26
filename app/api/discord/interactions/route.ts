@@ -522,7 +522,9 @@ async function handleInteraction(interaction: any): Promise<NextResponse> {
                 title: '💳 Pay securely',
                 description:
                   `**${product.name}**: ${priceText}\n\n` +
-                  (automatic
+                  (lavaOffer
+                    ? 'Tap the button below to pay securely. This ticket updates once your payment goes through.'
+                    : automatic
                     ? 'Tap the button below to pay securely with Apple Pay, Google Pay, PayPal or card. This ticket updates automatically once your payment goes through.'
                     : 'Tap the button below to pay securely. Once you have paid, post a screenshot of your receipt here and a team member will confirm it.'),
                 color: 0x22c55e,
